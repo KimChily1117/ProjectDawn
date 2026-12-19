@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using Google.Protobuf.Protocol;
+
 
 namespace Server.Game.Object
 {
@@ -12,8 +13,14 @@ namespace Server.Game.Object
             ObjectType = GameObjectType.Projectile;
         }
 
-        public GameObject Owner { get; set; }
+        public GameObject Owner
+        {
+            get; set;
+        }
 
-        public void Update() {}
+
+        public void Update()
+        {
+        }
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -28,7 +28,7 @@ class PacketManager
 
 	Dictionary<ushort, Action<PacketSession, ArraySegment<byte>, ushort>> _onRecv = new Dictionary<ushort, Action<PacketSession, ArraySegment<byte>, ushort>>();
 	Dictionary<ushort, Action<PacketSession, IMessage>> _handler = new Dictionary<ushort, Action<PacketSession, IMessage>>();
-
+		
 	public Action<PacketSession, IMessage, ushort> CustomHandler {{ get; set; }}
 
 	public void Register()
@@ -78,7 +78,7 @@ class PacketManager
         // {0} MsgId
         // {1} 패킷 이름
         public static string managerRegisterFormat =
-@"
+@"		
 		_onRecv.Add((ushort)MsgId.{0}, MakePacket<{1}>);
 		_handler.Add((ushort)MsgId.{0}, PacketHandler.{1}Handler);";
 

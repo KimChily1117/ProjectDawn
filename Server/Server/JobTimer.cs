@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using Server.Game;
@@ -8,7 +8,7 @@ namespace Server
 {
     struct JobTimerElem : IComparable<JobTimerElem>
     {
-        public int execTick;
+        public int execTick; // 실행 시간
         public IJob job;
 
         public int CompareTo(JobTimerElem other)
@@ -45,12 +45,16 @@ namespace Server
                 lock (_lock)
                 {
                     if (_pq.Count == 0)
+                    {
                         break;
+                    }
 
                     job = _pq.Peek();
 
                     if (job.execTick > now)
+                    {
                         break;
+                    }
 
                     _pq.Pop();
                 }

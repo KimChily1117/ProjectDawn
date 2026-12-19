@@ -13,61 +13,75 @@ namespace Server.Game
 
         public int ItemDbId
         {
-            get {
+            get
+            {
                 return Info.ItemDbId;
             }
-
-            set {
+            set
+            {
                 Info.ItemDbId = value;
             }
         }
 
         public int TemplateId
         {
-            get {
+            get
+            {
                 return Info.TemplateId;
             }
-
-            set {
+            set
+            {
                 Info.TemplateId = value;
             }
         }
 
         public int Count
         {
-            get {
+            get
+            {
                 return Info.Count;
             }
-
-            set {
+            set
+            {
                 Info.Count = value;
             }
         }
 
         public int Slot
         {
-            get {
+            get
+            {
                 return Info.Slot;
             }
-
-            set {
+            set
+            {
                 Info.Slot = value;
             }
         }
 
         public bool Equipped
         {
-            get {
+            get
+            {
                 return Info.Equipped;
             }
-
-            set {
+            set
+            {
                 Info.Equipped = value;
             }
         }
 
-        public ItemType ItemType { get; private set; }
-        public bool Stackable { get; protected set; }
+
+
+        public ItemType ItemType
+        {
+            get; private set;
+        }
+
+        public bool Stackable
+        {
+            get; protected set;
+        }
 
         public Item(ItemType itemType)
         {
@@ -82,19 +96,21 @@ namespace Server.Game
             DataManager.ItemDict.TryGetValue(itemDb.TemplateId, out itemData);
 
             if (itemData == null)
+            {
                 return null;
+            }
 
             switch (itemData.itemType)
             {
-            case ItemType.Weapon:
-                item = new Weapon(itemDb.TemplateId);
-                break;
-            case ItemType.Armor:
-                item = new Armor(itemDb.TemplateId);
-                break;
-            case ItemType.Consumable:
-                item = new Consumable(itemDb.TemplateId);
-                break;
+                case ItemType.Weapon:
+                    item = new Weapon(itemDb.TemplateId);
+                    break;
+                case ItemType.Armor:
+                    item = new Armor(itemDb.TemplateId);
+                    break;
+                case ItemType.Consumable:
+                    item = new Consumable(itemDb.TemplateId);
+                    break;
             }
 
             if (item != null)
@@ -105,7 +121,19 @@ namespace Server.Game
                 item.Equipped = itemDb.Equipped;
                 item.Info.DisplayName = itemData.name ?? "";
                 item.Info.IconPath = itemData.iconPath ?? "";
-                item.Info.PhysicalAttack = item is Weapon w ? w.Damage : 0;
+
+                if (item is Weapon)
+                {
+                    item.Info.Reinforcement = Math.Clamp(itemDb.Count - 1, 0, DnfRaidDemo.RaidUpgradeTable.MaxStep);
+                    item.Count = 1;
+
+                    if (item.Info.Reinforcement > 0)
+                    {
+                        item.Info.DisplayName = "+" + item.Info.Reinforcement + " " + item.Info.DisplayName;
+                    }
+                }
+
+                item.Info.PhysicalAttack = item is Weapon w ? w.Damage + 2 * item.Info.Reinforcement : 0;
                 item.Info.PhysicalDefence = item is Armor a ? a.Defence : 0;
                 item.Info.MoveSpeedPercent = itemData.moveSpeedPercent;
                 item.Info.AttackSpeedPercent = itemData.attackSpeedPercent;
@@ -117,8 +145,15 @@ namespace Server.Game
 
     public class Weapon : Item
     {
-        public WeaponType WeaponType { get; private set; }
-        public int Damage { get; private set; }
+        public WeaponType WeaponType
+        {
+            get; private set;
+        }
+
+        public int Damage
+        {
+            get; private set;
+        }
 
         public Weapon(int templateId) : base(ItemType.Weapon)
         {
@@ -131,7 +166,9 @@ namespace Server.Game
             DataManager.ItemDict.TryGetValue(templateId, out itemData);
 
             if (itemData.itemType != ItemType.Weapon)
+            {
                 return;
+            }
 
             WeaponData data = (WeaponData)itemData;
             {
@@ -146,8 +183,15 @@ namespace Server.Game
 
     public class Armor : Item
     {
-        public ArmorType ArmorType { get; private set; }
-        public int Defence { get; private set; }
+        public ArmorType ArmorType
+        {
+            get; private set;
+        }
+
+        public int Defence
+        {
+            get; private set;
+        }
 
         public Armor(int templateId) : base(ItemType.Armor)
         {
@@ -160,7 +204,9 @@ namespace Server.Game
             DataManager.ItemDict.TryGetValue(templateId, out itemData);
 
             if (itemData.itemType != ItemType.Armor)
+            {
                 return;
+            }
 
             ArmorData data = (ArmorData)itemData;
             {
@@ -175,8 +221,15 @@ namespace Server.Game
 
     public class Consumable : Item
     {
-        public ConsumableType ConsumableType { get; private set; }
-        public int MaxCount { get; set; }
+        public ConsumableType ConsumableType
+        {
+            get; private set;
+        }
+
+        public int MaxCount
+        {
+            get; set;
+        }
 
         public Consumable(int templateId) : base(ItemType.Consumable)
         {
@@ -189,7 +242,9 @@ namespace Server.Game
             DataManager.ItemDict.TryGetValue(templateId, out itemData);
 
             if (itemData.itemType != ItemType.Consumable)
+            {
                 return;
+            }
 
             ConsumableData data = (ConsumableData)itemData;
             {
@@ -201,5 +256,10 @@ namespace Server.Game
             }
         }
     }
+
+
+
+
+
 
 }

@@ -1,4 +1,4 @@
-namespace Server.Monitoring
+﻿namespace Server.Monitoring
 {
     public class MonitoringApiOptions
     {

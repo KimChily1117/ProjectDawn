@@ -1,4 +1,3 @@
-// EF Core DB 컨텍스트.
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Server.Data;
@@ -10,25 +9,52 @@ namespace Server.DB
 {
     public class AppDbContext : DbContext
     {
-        public DbSet<AccountDb> Accounts { get; set; }
-        public DbSet<PlayerDb> Players { get; set; }
+        public DbSet<AccountDb> Accounts
+        {
+            get; set;
+        }
 
-        public DbSet<ItemDb> Items { get; set; }
-        public DbSet<MatchHistoryDb> MatchHistories { get; set; }
-        public DbSet<MatchHistoryMemberDb> MatchHistoryMembers { get; set; }
+        public DbSet<PlayerDb> Players
+        {
+            get; set;
+        }
 
-        static readonly ILoggerFactory _logger = LoggerFactory.Create(builder =>
-                                                                      { builder.AddConsole(); });
+        public DbSet<ItemDb> Items
+        {
+            get; set;
+        }
+
+        public DbSet<MatchHistoryDb> MatchHistories
+        {
+            get; set;
+        }
+
+        public DbSet<MatchHistoryMemberDb> MatchHistoryMembers
+        {
+            get; set;
+        }
+
+        static readonly ILoggerFactory _logger = LoggerFactory.Create(
+            builder =>
+            {
+                builder.AddConsole();
+            });
 
         readonly string _connectionString;
 
-        public AppDbContext() : this(null) {}
+        public AppDbContext() : this(null)
+        {
+        }
 
         public AppDbContext(string connectionString)
         {
-            _connectionString =
-                string.IsNullOrWhiteSpace(connectionString) ? DatabaseSettings.GetConnectionString() : connectionString;
+            _connectionString = string.IsNullOrWhiteSpace(connectionString)
+                ? DatabaseSettings.GetConnectionString()
+                : connectionString;
         }
+
+
+
 
         protected override void OnConfiguring(DbContextOptionsBuilder option)
         {
@@ -43,13 +69,16 @@ namespace Server.DB
 #endif
             }
             else
+            {
                 option.UseSqlServer(_connectionString, sql => sql.CommandTimeout(10));
+            }
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             if (DatabaseSettings.IsMySql)
             {
+                // Explicit lowercase table names also work on case-sensitive Linux hosts.
                 modelBuilder.Entity<AccountDb>().ToTable("account");
                 modelBuilder.Entity<PlayerDb>().ToTable("player");
                 modelBuilder.Entity<ItemDb>().ToTable("item");
@@ -58,21 +87,25 @@ namespace Server.DB
                 modelBuilder.Entity<AccountDb>().Property(p => p.AccountName).HasMaxLength(450);
                 modelBuilder.Entity<PlayerDb>().Property(p => p.PlayerName).HasMaxLength(450);
                 modelBuilder.Entity<MatchHistoryDb>().Property<string>("ServerRunId").HasMaxLength(32);
-                modelBuilder.Entity<MatchHistoryDb>()
-                    .HasIndex("ServerRunId", nameof(MatchHistoryDb.PartyId))
-                    .IsUnique();
+                modelBuilder.Entity<MatchHistoryDb>().HasIndex("ServerRunId", nameof(MatchHistoryDb.PartyId)).IsUnique();
             }
 
-            modelBuilder.Entity<AccountDb>().HasIndex(a => a.AccountName).IsUnique();
-            modelBuilder.Entity<PlayerDb>().HasIndex(a => a.PlayerName).IsUnique();
+            modelBuilder.Entity<AccountDb>()
+                .HasIndex(a => a.AccountName)
+                .IsUnique();
+            modelBuilder.Entity<PlayerDb>()
+                .HasIndex(a => a.PlayerName)
+                .IsUnique();
             modelBuilder.Entity<PlayerDb>().Property(p => p.Appearance).HasMaxLength(512);
 
-            modelBuilder.Entity<MatchHistoryDb>().HasIndex(m => m.PartyId);
+            modelBuilder.Entity<MatchHistoryDb>()
+                .HasIndex(m => m.PartyId);
 
             modelBuilder.Entity<MatchHistoryMemberDb>()
                 .HasOne(m => m.MatchHistory)
                 .WithMany(h => h.Members)
                 .HasForeignKey(m => m.MatchHistoryId);
         }
+
     }
 }

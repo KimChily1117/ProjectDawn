@@ -1,4 +1,3 @@
-// 게임 방. 입장, 이동, 전투 메시지를 처리한다.
 using Google.Protobuf;
 using Google.Protobuf.Protocol;
 using Microsoft.EntityFrameworkCore.Internal;
@@ -15,7 +14,8 @@ namespace Server.Game.Room
 {
     public partial class GameRoom : JobSerializer
     {
-        private static readonly bool DebugSpawnBroadcastLog = false;
+        private static readonly bool DebugSpawnBroadcastLog =
+            Environment.GetEnvironmentVariable("PROJECT_DAWN_TRACE_SPAWN") == "1";
         private const float BakalEnemySpawnX = -2f;
         private const float BakalEnemySpawnY = -0.55f;
         private const double SlowUpdateThresholdMs = 30.0;
@@ -25,17 +25,47 @@ namespace Server.Game.Room
 
         readonly object _updateGate = new object();
         object _lock = new object();
-        public int RoomId { get; set; }
-        public RoomType RoomType { get; set; }
-        public DateTime CreatedAtUtc { get; set; }
-        public DateTime LastUpdatedAtUtc { get; set; }
+
+        public int RoomId
+        {
+            get; set;
+        }
+
+        public RoomType RoomType
+        {
+            get; set;
+        }
+
+        public DateTime CreatedAtUtc
+        {
+            get; set;
+        }
+
+        public DateTime LastUpdatedAtUtc
+        {
+            get; set;
+        }
         public string State { get; set; } = "Running";
-        public long UpdateCount { get; private set; }
-        public double LastUpdateMs { get; private set; }
-        public double MaxUpdateMs { get; private set; }
+
+        public long UpdateCount
+        {
+            get; private set;
+        }
+
+        public double LastUpdateMs
+        {
+            get; private set;
+        }
+
+        public double MaxUpdateMs
+        {
+            get; private set;
+        }
+
         public int PlayerCount
         {
-            get {
+            get
+            {
                 lock (_lock)
                 {
                     return _players.Count;
@@ -45,7 +75,8 @@ namespace Server.Game.Room
 
         public int EnemyCount
         {
-            get {
+            get
+            {
                 lock (_lock)
                 {
                     return _enemys.Count;
@@ -55,14 +86,16 @@ namespace Server.Game.Room
 
         public bool IsEmpty
         {
-            get {
+            get
+            {
                 return PlayerCount == 0;
             }
         }
 
         public bool IsDungeonRoom
         {
-            get {
+            get
+            {
                 return RoomType != Google.Protobuf.Protocol.RoomType.Town;
             }
         }
@@ -86,25 +119,31 @@ namespace Server.Game.Room
         public void HandleDungeonClear(Enemy clearedEnemy)
         {
             if (RoomType != Google.Protobuf.Protocol.RoomType.Bakal)
+            {
                 return;
+            }
 
             lock (_lock)
             {
                 if (_dungeonClearHandled)
+                {
                     return;
+                }
 
                 _dungeonClearHandled = true;
                 State = "Cleared";
             }
 
-            S_DungeonClear dungeonClear =
-                new S_DungeonClear { ClearedRoomId = RoomId, Message = "클리어 하였습니다. 마을로 5초뒤 이동합니다.",
-                                     ReturnDelaySeconds = DungeonClearReturnDelayMs / 1000,
-                                     TargetRoomType = Google.Protobuf.Protocol.RoomType.Town,
-                                     SceneType = Google.Protobuf.Protocol.SceneType.SceneTown };
+            S_DungeonClear dungeonClear = new S_DungeonClear
+            {
+                ClearedRoomId = RoomId,
+                Message = "클리어 하였습니다. 마을로 5초뒤 이동합니다.",
+                ReturnDelaySeconds = DungeonClearReturnDelayMs / 1000,
+                TargetRoomType = Google.Protobuf.Protocol.RoomType.Town,
+                SceneType = Google.Protobuf.Protocol.SceneType.SceneTown
+            };
 
-            Console.WriteLine(
-                $"[DUNGEON_CLEAR] Bakal cleared. RoomId={RoomId}, EnemyId={clearedEnemy?.Id ?? 0}, ReturnDelayMs={DungeonClearReturnDelayMs}, PlayerCount={PlayerCount}");
+            Console.WriteLine($"[DUNGEON_CLEAR] Bakal cleared. RoomId={RoomId}, EnemyId={clearedEnemy?.Id ?? 0}, ReturnDelayMs={DungeonClearReturnDelayMs}, PlayerCount={PlayerCount}");
             Broadcast(dungeonClear);
             PushAfter(DungeonClearReturnDelayMs, () => RoomTransferService.Instance.StartReturnToTownTransfer(this));
         }
@@ -112,17 +151,19 @@ namespace Server.Game.Room
         public RoomSnapshot CreateSnapshot()
         {
             DateTime nowUtc = DateTime.UtcNow;
-            RoomSnapshot snapshot =
-                new RoomSnapshot { RoomId = RoomId,
-                                   RoomType = RoomType.ToString(),
-                                   State = State,
-                                   CreatedAtUtc = CreatedAtUtc,
-                                   LastUpdatedAtUtc = LastUpdatedAtUtc,
-                                   ElapsedSeconds = Math.Max(0, (nowUtc - CreatedAtUtc).TotalSeconds),
-                                   IsDungeonRoom = IsDungeonRoom,
-                                   UpdateCount = UpdateCount,
-                                   LastUpdateMs = LastUpdateMs,
-                                   MaxUpdateMs = MaxUpdateMs };
+            RoomSnapshot snapshot = new RoomSnapshot
+            {
+                RoomId = RoomId,
+                RoomType = RoomType.ToString(),
+                State = State,
+                CreatedAtUtc = CreatedAtUtc,
+                LastUpdatedAtUtc = LastUpdatedAtUtc,
+                ElapsedSeconds = Math.Max(0, (nowUtc - CreatedAtUtc).TotalSeconds),
+                IsDungeonRoom = IsDungeonRoom,
+                UpdateCount = UpdateCount,
+                LastUpdateMs = LastUpdateMs,
+                MaxUpdateMs = MaxUpdateMs
+            };
 
             lock (_lock)
             {
@@ -133,12 +174,19 @@ namespace Server.Game.Room
                 foreach (Player player in _players.Values)
                 {
                     if (player == null || player.Info == null)
+                    {
                         continue;
+                    }
 
                     PositionInfo posInfo = player.Info.PosInfo;
-                    snapshot.Players.Add(new RoomPlayerSnapshot {
-                        ObjectId = player.Id, PlayerDbId = player.PlayerDbId, Name = player.Info.Name,
-                        Hp = ToSnapshotInt(player.HP), MaxHp = ToSnapshotInt(player.MaxHP), PosX = posInfo?.PosX ?? 0f,
+                    snapshot.Players.Add(new RoomPlayerSnapshot
+                    {
+                        ObjectId = player.Id,
+                        PlayerDbId = player.PlayerDbId,
+                        Name = player.Info.Name,
+                        Hp = ToSnapshotInt(player.HP),
+                        MaxHp = ToSnapshotInt(player.MaxHP),
+                        PosX = posInfo?.PosX ?? 0f,
                         PosY = posInfo?.PosY ?? 0f,
                         State = posInfo?.State.ToString() ?? player.CurrentPlayerState.ToString()
                     });
@@ -147,25 +195,34 @@ namespace Server.Game.Room
                 foreach (Enemy enemy in _enemys.Values)
                 {
                     if (enemy == null || enemy.Info == null)
+                    {
                         continue;
+                    }
 
                     PositionInfo posInfo = enemy.Info.PosInfo;
-                    RoomEnemySnapshot enemySnapshot = new RoomEnemySnapshot { ObjectId = enemy.Id,
-                                                                              TemplateId = enemy.TemplateId,
-                                                                              Name = enemy.Info.Name,
-                                                                              Hp = ToSnapshotInt(enemy.HP),
-                                                                              MaxHp = ToSnapshotInt(enemy.MaxHP),
-                                                                              PosX = posInfo?.PosX ?? 0f,
-                                                                              PosY = posInfo?.PosY ?? 0f,
-                                                                              IsDead = enemy.IsDead };
+                    RoomEnemySnapshot enemySnapshot = new RoomEnemySnapshot
+                    {
+                        ObjectId = enemy.Id,
+                        TemplateId = enemy.TemplateId,
+                        Name = enemy.Info.Name,
+                        Hp = ToSnapshotInt(enemy.HP),
+                        MaxHp = ToSnapshotInt(enemy.MaxHP),
+                        PosX = posInfo?.PosX ?? 0f,
+                        PosY = posInfo?.PosY ?? 0f,
+                        IsDead = enemy.IsDead
+                    };
                     snapshot.Enemies.Add(enemySnapshot);
                 }
 
-                RoomEnemySnapshot boss = snapshot.Enemies.FirstOrDefault(
-                    e => string.Equals(e.Name, "Bakal_2Phase", StringComparison.OrdinalIgnoreCase));
+                RoomEnemySnapshot boss = snapshot.Enemies.FirstOrDefault(e => string.Equals(
+                    e.Name,
+                    "Bakal_2Phase",
+                    StringComparison.OrdinalIgnoreCase));
 
                 if (boss == null && RoomType == Google.Protobuf.Protocol.RoomType.Bakal)
+                {
                     boss = snapshot.Enemies.FirstOrDefault();
+                }
 
                 if (boss != null)
                 {
@@ -183,7 +240,9 @@ namespace Server.Game.Room
         private static int ToSnapshotInt(float value)
         {
             if (value <= 0f)
+            {
                 return 0;
+            }
 
             return (int)Math.Ceiling(value);
         }
@@ -192,30 +251,40 @@ namespace Server.Game.Room
         {
             Enemy enemy = ObjectManager.Instance.Add<Enemy>();
 
+
             enemy.Init(1);
             enemy.Info.Name = "Bakal_2Phase";
             enemy.Info.PosInfo.PosX = BakalEnemySpawnX;
             enemy.Info.PosInfo.PosY = BakalEnemySpawnY;
 
-            Console.WriteLine(
-                $"[SPAWN] Enemy created. RoomId={RoomId}, EnemyId={enemy.Id}, TemplateId={enemy.TemplateId}, Name={enemy.Info.Name}, RootPos=({enemy.Info.PosInfo.PosX:0.00},{enemy.Info.PosInfo.PosY:0.00}), HitCenter=({enemy.HitCenterX:0.00},{enemy.HitCenterY:0.00}), CombatAnchor=({enemy.CombatAnchorX:0.00},{enemy.CombatAnchorY:0.00}), CombatLineY={enemy.CombatAnchorY:0.00}, HitRadius={enemy.HitRadius:0.00}");
+            Console.WriteLine($"[SPAWN] Enemy created. RoomId={RoomId}, EnemyId={enemy.Id}, TemplateId={enemy.TemplateId}, Name={enemy.Info.Name}, RootPos=({enemy.Info.PosInfo.PosX:0.00},{enemy.Info.PosInfo.PosY:0.00}), HitCenter=({enemy.HitCenterX:0.00},{enemy.HitCenterY:0.00}), CombatAnchor=({enemy.CombatAnchorX:0.00},{enemy.CombatAnchorY:0.00}), CombatLineY={enemy.CombatAnchorY:0.00}, HitRadius={enemy.HitRadius:0.00}");
             EnterRoom(enemy);
         }
 
         public void Update()
         {
             if (!System.Threading.Monitor.TryEnter(_updateGate))
+            {
                 return;
+            }
+
             Stopwatch stopwatch = Stopwatch.StartNew();
+
             try
             {
                 Flush();
 
                 if (UsesRaidCore)
+                {
                     UpdateRaid();
+                }
                 else
+                {
                     foreach (Enemy enemy in _enemys.Values)
+                    {
                         enemy.Update();
+                    }
+                }
             }
             finally
             {
@@ -225,37 +294,44 @@ namespace Server.Game.Room
                 LastUpdatedAtUtc = DateTime.UtcNow;
 
                 if (LastUpdateMs > MaxUpdateMs)
+                {
                     MaxUpdateMs = LastUpdateMs;
+                }
 
                 if (LastUpdateMs >= SlowUpdateThresholdMs)
-                    Console.WriteLine(
-                        $"[ROOM][SLOW_UPDATE] RoomId={RoomId}, RoomType={RoomType}, UpdateMs={LastUpdateMs:0.00}, PlayerCount={PlayerCount}, EnemyCount={EnemyCount}");
+                {
+                    Console.WriteLine($"[ROOM][SLOW_UPDATE] RoomId={RoomId}, RoomType={RoomType}, UpdateMs={LastUpdateMs:0.00}, PlayerCount={PlayerCount}, EnemyCount={EnemyCount}");
+                }
+
                 System.Threading.Monitor.Exit(_updateGate);
             }
         }
-
-#region EnterRoom
-
+        #region EnterRoom
         public void EnterRoom(GameObject gameObject)
         {
             if (gameObject == null)
+            {
                 return;
+            }
 
             GameObjectType type = ObjectManager.GetObjectTypebyId(gameObject.Id);
 
             if (UsesRaidCore && type == GameObjectType.Player && !IsRaidMember(gameObject as Player))
+            {
                 return;
+            }
+
             string roomType = GetRoomTypeForLog();
 
             bool releaseTownChannelReservation = false;
 
             lock (_lock)
             {
+
                 if (type == GameObjectType.Player)
                 {
                     Player player = gameObject as Player;
-                    Console.WriteLine(
-                        $"[ROOM] Enter Player. RoomId={RoomId}, RoomType={roomType}, PlayerId={player.Id}, ObjectId={player.Info.ObjectId}, Name={player.Info.Name}");
+                    Console.WriteLine($"[ROOM] Enter Player. RoomId={RoomId}, RoomType={roomType}, PlayerId={player.Id}, ObjectId={player.Info.ObjectId}, Name={player.Info.Name}");
 
                     if (_players.ContainsKey(gameObject.Id))
                     {
@@ -271,7 +347,9 @@ namespace Server.Game.Room
                         foreach (Player other in _players.Values)
                         {
                             if (other == null || other == player)
+                            {
                                 continue;
+                            }
 
                             if (IsWithinTownAoi(player, other, TownAoiEnterRadius))
                             {
@@ -285,14 +363,20 @@ namespace Server.Game.Room
 
                     player.Room = this;
                     player.RefreshAdditionalStat();
-                    LobbyPlayerInfo playerInfo = new LobbyPlayerInfo() { Name = player.Info.Name };
+                    LobbyPlayerInfo playerInfo = new LobbyPlayerInfo()
+                    {
+                        Name = player.Info.Name
+                    };
+
+                    //_PartyplayerList.Add(playerInfo);
+
 
                     // 본인한테 정보 전송
                     {
                         S_EnterGame enterPacket = new S_EnterGame();
-                        enterPacket.Player = player.Info;
-                        Console.WriteLine(
-                            $"[SPAWN_SYNC][SERVER_SELF] RoomId={RoomId}, RoomType={RoomType}, RecipientSessionId={player.Session?.SessionId ?? 0}, RecipientPlayerId={player.Id}, Object={FormatSpawnSyncObject(player.Info)}");
+                        enterPacket.Player = player.Info.Clone();
+                        if (DebugSpawnBroadcastLog)
+                            Console.WriteLine($"[SPAWN_SYNC][SERVER_SELF] RoomId={RoomId}, RoomType={RoomType}, RecipientSessionId={player.Session?.SessionId ?? 0}, RecipientPlayerId={player.Id}, Object={FormatSpawnSyncObject(player.Info)}");
                         player.Session.Send(enterPacket);
 
                         player.Session.BindChat(this);
@@ -302,41 +386,45 @@ namespace Server.Game.Room
                         foreach (Player p in _players.Values)
                         {
                             if (player != p && ShouldSendInitialSpawn(player, p))
-                                spawnPacket.Objects.Add(p.Info);
+                            {
+                                spawnPacket.Objects.Add(p.Info.Clone());
+                            }
                         }
 
                         foreach (Enemy e in _enemys.Values)
                         {
-                            Console.WriteLine(
-                                $"[SPAWN] S_Spawn enemy. RoomId={RoomId}, EnemyId={e.Id}, ObjectId={e.Info.ObjectId}, Name={e.Info.Name}, RootPos=({e.Info.PosInfo.PosX:0.00},{e.Info.PosInfo.PosY:0.00}), HitCenter=({e.HitCenterX:0.00},{e.HitCenterY:0.00}), CombatAnchor=({e.CombatAnchorX:0.00},{e.CombatAnchorY:0.00}), CombatLineY={e.CombatAnchorY:0.00}, HitRadius={e.HitRadius:0.00}");
-                            spawnPacket.Objects.Add(e.Info);
+                            Console.WriteLine($"[SPAWN] S_Spawn enemy. RoomId={RoomId}, EnemyId={e.Id}, ObjectId={e.Info.ObjectId}, Name={e.Info.Name}, RootPos=({e.Info.PosInfo.PosX:0.00},{e.Info.PosInfo.PosY:0.00}), HitCenter=({e.HitCenterX:0.00},{e.HitCenterY:0.00}), CombatAnchor=({e.CombatAnchorX:0.00},{e.CombatAnchorY:0.00}), CombatLineY={e.CombatAnchorY:0.00}, HitRadius={e.HitRadius:0.00}");
+                            spawnPacket.Objects.Add(e.Info.Clone());
                         }
 
-                        Console.WriteLine(
-                            $"[SPAWN_SYNC][SERVER_INITIAL] RoomId={RoomId}, RoomType={RoomType}, RecipientSessionId={player.Session?.SessionId ?? 0}, RecipientPlayerId={player.Id}, Count={spawnPacket.Objects.Count}, Objects={string.Join(";", spawnPacket.Objects.Select(FormatSpawnSyncObject))}");
+
+                        if (DebugSpawnBroadcastLog)
+                            Console.WriteLine($"[SPAWN_SYNC][SERVER_INITIAL] RoomId={RoomId}, RoomType={RoomType}, RecipientSessionId={player.Session?.SessionId ?? 0}, RecipientPlayerId={player.Id}, Count={spawnPacket.Objects.Count}, Objects={string.Join(";", spawnPacket.Objects.Select(FormatSpawnSyncObject))}");
                         player.Session.Send(spawnPacket);
+
                     }
                 }
 
                 else if (type == GameObjectType.Enemy)
                 {
+
                     if (_enemys.ContainsKey(gameObject.Id))
                     {
                         _enemys.Remove(gameObject.Id);
                     }
 
+
                     Enemy enemy = gameObject as Enemy;
-                    Console.WriteLine(
-                        $"[ROOM] Enter Enemy. RoomId={RoomId}, RoomType={roomType}, EnemyId={enemy.Id}, ObjectId={enemy.Info.ObjectId}, Name={enemy.Info.Name}");
+                    Console.WriteLine($"[ROOM] Enter Enemy. RoomId={RoomId}, RoomType={roomType}, EnemyId={enemy.Id}, ObjectId={enemy.Info.ObjectId}, Name={enemy.Info.Name}");
                     enemy.Room = this;
                     _enemys.Add(gameObject.Id, enemy);
+
                 }
 
                 else if (type == GameObjectType.Projectile)
                 {
                     Projectile projectile = gameObject as Projectile;
-                    Console.WriteLine(
-                        $"[ROOM] Enter Object. RoomId={RoomId}, RoomType={roomType}, ObjectType={type}, ObjectId={projectile.Info.ObjectId}, Name={projectile.Info.Name}");
+                    Console.WriteLine($"[ROOM] Enter Object. RoomId={RoomId}, RoomType={roomType}, ObjectType={type}, ObjectId={projectile.Info.ObjectId}, Name={projectile.Info.Name}");
                     _Projectiles.Add(gameObject.Id, projectile);
                 }
 
@@ -344,34 +432,36 @@ namespace Server.Game.Room
                 {
                     S_Spawn spawnPacket = new S_Spawn();
 
-                    spawnPacket.Objects.Add(gameObject.Info);
+                    spawnPacket.Objects.Add(gameObject.Info.Clone());
 
                     foreach (Player p in _players.Values)
                     {
                         if (DebugSpawnBroadcastLog)
                         {
-                            Console.WriteLine(
-                                $"[ROOM] Spawn broadcast. RoomId={RoomId}, SpawnObjectId={gameObject.Id}, SpawnName={gameObject.Info.Name}, TargetPlayerId={p.Id}, TargetPlayerName={p.Info.Name}");
+                            Console.WriteLine($"[ROOM] Spawn broadcast. RoomId={RoomId}, SpawnObjectId={gameObject.Id}, SpawnName={gameObject.Info.Name}, TargetPlayerId={p.Id}, TargetPlayerName={p.Info.Name}");
                         }
 
                         bool differentPlayer = gameObject.Info.Name != p.Info.Name;
                         bool visibleToRecipient = ShouldBroadcastSpawnTo(p, gameObject);
                         bool shouldSendSpawn = differentPlayer && visibleToRecipient;
 
-                        if (ObjectManager.GetObjectTypebyId(gameObject.Id) == GameObjectType.Player)
+                        if (DebugSpawnBroadcastLog && ObjectManager.GetObjectTypebyId(gameObject.Id) == GameObjectType.Player)
                         {
-                            Console.WriteLine(
-                                $"[SPAWN_SYNC][SERVER_BROADCAST_DECISION] RoomId={RoomId}, RoomType={RoomType}, RecipientSessionId={p.Session?.SessionId ?? 0}, RecipientPlayerId={p.Id}, Subject={FormatSpawnSyncObject(gameObject.Info)}, DifferentPlayer={differentPlayer}, Visible={visibleToRecipient}, Send={shouldSendSpawn}");
+                            Console.WriteLine($"[SPAWN_SYNC][SERVER_BROADCAST_DECISION] RoomId={RoomId}, RoomType={RoomType}, RecipientSessionId={p.Session?.SessionId ?? 0}, RecipientPlayerId={p.Id}, Subject={FormatSpawnSyncObject(gameObject.Info)}, DifferentPlayer={differentPlayer}, Visible={visibleToRecipient}, Send={shouldSendSpawn}");
                         }
 
                         if (shouldSendSpawn)
+                        {
                             p.Session.Send(spawnPacket);
+                        }
                     }
                 }
             }
 
             if (releaseTownChannelReservation)
+            {
                 RoomManager.Instance.ReleaseTownChannelReservation(RoomId);
+            }
         }
 
         public void LeaveRoom(int objectId, bool sendLeaveToSelf = true)
@@ -387,9 +477,7 @@ namespace Server.Game.Room
 
                     if (_players.TryGetValue(objectId, out player) == false)
                     {
-                        Console.WriteLine(
-                            $"[ROOM] Leave Player skipped. Reason=PlayerNotFound, RoomId={RoomId}, ObjectId={objectId}");
-
+                        Console.WriteLine($"[ROOM] Leave Player skipped. Reason=PlayerNotFound, RoomId={RoomId}, ObjectId={objectId}");
                         return;
                     }
 
@@ -410,7 +498,9 @@ namespace Server.Game.Room
                         foreach (Player p in _players.Values)
                         {
                             if (player != p && ShouldBroadcastDespawnTo(p, player))
+                            {
                                 p.Session.Send(despawnPacket);
+                            }
 
                             UntrackVisibleLocked(p.Id, player.Id);
                         }
@@ -420,8 +510,7 @@ namespace Server.Game.Room
 
                     if (IsDungeonRoom && _players.Count == 0)
                     {
-                        RoomManager.Instance.TryRemoveEmptyDungeonRoom(this, "LastPlayerLeft",
-                                                                       allowPendingTransfer: false);
+                        RoomManager.Instance.TryRemoveEmptyDungeonRoom(this, "LastPlayerLeft", allowPendingTransfer: false);
                     }
                 }
 
@@ -431,9 +520,7 @@ namespace Server.Game.Room
 
                     if (_enemys.TryGetValue(objectId, out enemy) == false)
                     {
-                        Console.WriteLine(
-                            $"[ROOM] Leave Enemy skipped. Reason=EnemyNotFound, RoomId={RoomId}, ObjectId={objectId}");
-
+                        Console.WriteLine($"[ROOM] Leave Enemy skipped. Reason=EnemyNotFound, RoomId={RoomId}, ObjectId={objectId}");
                         return;
                     }
 
@@ -447,26 +534,29 @@ namespace Server.Game.Room
                         Broadcast(despawnPacket);
                     }
                 }
+
             }
         }
 
-#endregion EnterRoom
+        #endregion EnterRoom
 
         private string GetRoomTypeForLog()
         {
             return RoomType.ToString();
         }
 
-#region EnterParty
-
+        #region EnterParty
         public void EnterParty(GameObject gameObject)
         {
             GameObjectType type = ObjectManager.GetObjectTypebyId(gameObject.Id);
 
             lock (_lock)
             {
+
                 if (gameObject == null)
+                {
                     return;
+                }
 
                 if (type == GameObjectType.Player)
                 {
@@ -475,9 +565,14 @@ namespace Server.Game.Room
                     _players.Add(gameObject.Id, player);
                     player.Room = this;
 
-                    LobbyPlayerInfo playerInfo = new LobbyPlayerInfo() { Name = player.Info.Name };
+                    LobbyPlayerInfo playerInfo = new LobbyPlayerInfo()
+                    {
+                        Name = player.Info.Name
+                    };
+
 
                     _PartyplayerList.Add(gameObject.Id, playerInfo);
+
 
                     // 본인한테 정보 전송
                     {
@@ -495,7 +590,9 @@ namespace Server.Game.Room
                         foreach (Player p in _players.Values)
                         {
                             if (gameObject.Id != p.Id)
+                            {
                                 p.Session.Send(enterPacket);
+                            }
                         }
                     }
                 }
@@ -510,10 +607,13 @@ namespace Server.Game.Room
 
         public void LeaveParty(int objectId)
         {
+
             Player player = null;
 
             if (_players.TryGetValue(objectId, out player) == false)
+            {
                 return;
+            }
 
             _players.Remove(objectId);
             player.Room = null;
@@ -532,14 +632,30 @@ namespace Server.Game.Room
                 foreach (Player p in _players.Values)
                 {
                     if (player != p)
+                    {
                         p.Session.Send(despawnPacket);
+                    }
                 }
             }
+
         }
 
-#endregion EnterParty
+        #endregion EnterParty
 
-        public void OnLeaveGame() {}
+        public void OnLeaveGame()
+        {
+            // TODO
+            // DB 연동?
+            // -- 피가 깎일 때마다 DB 접근할 필요가 있을까?
+            // 1) 서버 다운되면 아직 저장되지 않은 정보 날아감
+            // 2) 코드 흐름을 다 막아버린다 !!!!
+            // - 비동기(Async) 방법 사용?
+            // - 다른 쓰레드로 DB 일감을 던져버리면 되지 않을까?
+            // -- 결과를 받아서 이어서 처리를 해야 하는 경우가 많음.
+            // -- 아이템 생성
+
+            //DbTransaction.SavePlayerStatus_Step1(this, Room);
+        }
 
         private bool IsTownAoiEnabled()
         {
@@ -549,12 +665,13 @@ namespace Server.Game.Room
         private void BroadcastMoveWithAoi(Player mover, S_Move movePacket)
         {
             if (mover == null || movePacket == null)
+            {
                 return;
+            }
 
             if (IsTownAoiEnabled() == false)
             {
                 Broadcast(movePacket);
-
                 return;
             }
 
@@ -563,7 +680,9 @@ namespace Server.Game.Room
                 foreach (Player observer in _players.Values)
                 {
                     if (observer == null || observer == mover)
+                    {
                         continue;
+                    }
 
                     UpdateTownVisibilityLocked(observer, mover, sendMoveWhenVisible: true, movePacket: movePacket);
                     UpdateTownVisibilityLocked(mover, observer, sendMoveWhenVisible: false, movePacket: null);
@@ -571,11 +690,12 @@ namespace Server.Game.Room
             }
         }
 
-        private void UpdateTownVisibilityLocked(Player observer, Player subject, bool sendMoveWhenVisible,
-                                                S_Move movePacket)
+        private void UpdateTownVisibilityLocked(Player observer, Player subject, bool sendMoveWhenVisible, S_Move movePacket)
         {
             if (observer == null || subject == null || observer == subject)
+            {
                 return;
+            }
 
             bool wasVisible = IsVisibleToLocked(observer.Id, subject.Id);
             float radius = wasVisible ? TownAoiExitRadius : TownAoiEnterRadius;
@@ -587,12 +707,14 @@ namespace Server.Game.Room
                 {
                     TrackVisibleLocked(observer.Id, subject.Id);
                     S_Spawn spawnPacket = new S_Spawn();
-                    spawnPacket.Objects.Add(subject.Info);
+                    spawnPacket.Objects.Add(subject.Info.Clone());
                     observer.Session.Send(spawnPacket);
                 }
 
                 if (sendMoveWhenVisible)
+                {
                     observer.Session.Send(movePacket);
+                }
 
                 return;
             }
@@ -609,7 +731,9 @@ namespace Server.Game.Room
         private bool ShouldSendInitialSpawn(Player observer, Player subject)
         {
             if (IsTownAoiEnabled() == false)
+            {
                 return true;
+            }
 
             return IsVisibleToLocked(observer?.Id ?? 0, subject?.Id ?? 0);
         }
@@ -617,13 +741,19 @@ namespace Server.Game.Room
         private bool ShouldBroadcastSpawnTo(Player observer, GameObject subject)
         {
             if (IsTownAoiEnabled() == false)
+            {
                 return true;
+            }
 
             if (observer == null || subject == null)
+            {
                 return false;
+            }
 
             if (ObjectManager.GetObjectTypebyId(subject.Id) != GameObjectType.Player)
+            {
                 return true;
+            }
 
             return IsVisibleToLocked(observer.Id, subject.Id);
         }
@@ -631,7 +761,9 @@ namespace Server.Game.Room
         private bool ShouldBroadcastDespawnTo(Player observer, Player subject)
         {
             if (IsTownAoiEnabled() == false)
+            {
                 return true;
+            }
 
             return IsVisibleToLocked(observer?.Id ?? 0, subject?.Id ?? 0);
         }
@@ -639,14 +771,15 @@ namespace Server.Game.Room
         private bool IsVisibleToLocked(int observerId, int subjectId)
         {
             HashSet<int> visibleSet = null;
-
             return _visiblePlayersByObserver.TryGetValue(observerId, out visibleSet) && visibleSet.Contains(subjectId);
         }
 
         private void TrackVisibleLocked(int observerId, int subjectId)
         {
             if (observerId == subjectId)
+            {
                 return;
+            }
 
             HashSet<int> visibleSet = null;
 
@@ -664,40 +797,71 @@ namespace Server.Game.Room
             HashSet<int> visibleSet = null;
 
             if (_visiblePlayersByObserver.TryGetValue(observerId, out visibleSet))
+            {
                 visibleSet.Remove(subjectId);
+            }
         }
 
         private bool IsWithinTownAoi(Player a, Player b, float radius)
         {
             if (a?.Info?.PosInfo == null || b?.Info?.PosInfo == null)
+            {
                 return true;
+            }
 
+            // MyRoom is a private per-player space even though its players share
+            // the same Town GameRoom. Private players must never enter public AOI.
             if (a.IsInPublicTownArea == false || b.IsInPublicTownArea == false)
+            {
                 return false;
+            }
 
             float dx = a.Info.PosInfo.PosX - b.Info.PosInfo.PosX;
             float dy = a.Info.PosInfo.PosY - b.Info.PosInfo.PosY;
-
             return (dx * dx) + (dy * dy) <= radius * radius;
         }
+
+
 
         // Game Room 내부에 패킷을 보낼때 사용
         private static string FormatSpawnSyncObject(ObjectInfo info)
         {
             if (info == null)
+            {
                 return "null";
+            }
 
             PositionInfo pos = info.PosInfo;
-
             return $"Id={info.ObjectId},Name={info.Name},Pos=({pos?.PosX ?? 0f:0.00},{pos?.PosY ?? 0f:0.00}),State={pos?.State},Dir={pos?.MoveDir}";
         }
 
         public void Broadcast(IMessage message)
         {
+
             foreach (Player player in _players.Values)
             {
                 player.Session.Send(message);
             }
+
         }
+
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

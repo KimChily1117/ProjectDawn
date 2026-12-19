@@ -1,4 +1,4 @@
-using Google.Protobuf.Protocol;
+﻿using Google.Protobuf.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -13,10 +13,20 @@ namespace Server.Game.Object
 
         Dictionary<int, Player> _players = new Dictionary<int, Player>();
 
+
+        /* 바뀌게 될 Id 설계 설명
+
+        // 4바이트 = 32비트 크기인 int 자료형을
+        비트로 쪼개서 안에다가 id 정보들을 집어 넣어보자
+        [********][********][********][********] -> 32비트의 구조를 가시적으로 보여줌
+        //[UNUSED(1)] [TYPE(7)] [ ID(24)]
+
+        */
+
         int _counter = 0;
 
-        public T Add<T>()
-            where T : GameObject, new()
+
+        public T Add<T>() where T : GameObject, new()
         {
             T gameObject = new T();
 
@@ -29,9 +39,9 @@ namespace Server.Game.Object
                     _players.Add(gameObject.Id, gameObject as Player);
                 }
             }
-
             return gameObject;
         }
+
 
         int GenerateId(GameObjectType type)
         {
@@ -45,7 +55,6 @@ namespace Server.Game.Object
         {
             // 비트 연산자 공부할것
             int type = (id >> 24) & 0x7F;
-
             return (GameObjectType)type;
         }
 
@@ -59,7 +68,6 @@ namespace Server.Game.Object
                     return _players.Remove(objectId);
                 }
             }
-
             return false;
         }
 
@@ -74,10 +82,11 @@ namespace Server.Game.Object
                     Player player = null;
 
                     if (_players.TryGetValue(objectId, out player))
+                    {
                         return player;
+                    }
                 }
             }
-
             return null;
         }
     }

@@ -1,4 +1,3 @@
-// UDP 수신.
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -11,10 +10,15 @@ namespace ServerCore
 {
     public class UdpListener
     {
+
         Socket _socket;
         CancellationTokenSource _cts;
         Task _recvTask;
-        public Func<byte[], int, EndPoint, bool> UdpDatagramHandler { get; set; }
+
+        public Func<byte[], int, EndPoint, bool> UdpDatagramHandler
+        {
+            get; set;
+        }
         const int UnknownDatagramLogWindowMs = 10000;
         const int MaxUnknownDatagramLogsPerWindow = 5;
         readonly object _unknownLogLock = new object();
@@ -50,17 +54,24 @@ namespace ServerCore
                     Socket socket = _socket;
 
                     if (socket == null)
+                    {
                         break;
+                    }
 
-                    SocketReceiveFromResult result = await socket.ReceiveFromAsync(new ArraySegment<byte>(recvBuffer),
-                                                                                   SocketFlags.None, remoteEndPoint);
+                    SocketReceiveFromResult result = await socket.ReceiveFromAsync(
+                        new ArraySegment<byte>(recvBuffer),
+                        SocketFlags.None,
+                        remoteEndPoint);
 
                     if (UdpDatagramHandler?.Invoke(recvBuffer, result.ReceivedBytes, result.RemoteEndPoint) == true)
+                    {
                         continue;
+                    }
 
                     if (ShouldLogUnknownDatagram(result.RemoteEndPoint, out int suppressed))
-                        Console.WriteLine(
-                            $"[UDP] Unknown datagram ignored. EndPoint={result.RemoteEndPoint}, Size={result.ReceivedBytes}, Suppressed={suppressed}");
+                    {
+                        Console.WriteLine($"[UDP] Unknown datagram ignored. EndPoint={result.RemoteEndPoint}, Size={result.ReceivedBytes}, Suppressed={suppressed}");
+                    }
                 }
                 catch (ObjectDisposedException)
                 {
@@ -69,14 +80,18 @@ namespace ServerCore
                 catch (SocketException e)
                 {
                     if (token.IsCancellationRequested)
+                    {
                         break;
+                    }
 
                     Console.WriteLine($"UDP Receive Failed : {e.SocketErrorCode}");
                 }
                 catch (Exception e)
                 {
                     if (token.IsCancellationRequested)
+                    {
                         break;
+                    }
 
                     Console.WriteLine($"UDP Receive Failed : {e}");
                 }
@@ -94,7 +109,12 @@ namespace ServerCore
                 if (_unknownLogStates.TryGetValue(key, out UnknownLogState state) == false ||
                     (nowUtc - state.WindowStartedAtUtc).TotalMilliseconds >= UnknownDatagramLogWindowMs)
                 {
-                    state = new UnknownLogState { WindowStartedAtUtc = nowUtc, Count = 0, SuppressedCount = 0 };
+                    state = new UnknownLogState
+                    {
+                        WindowStartedAtUtc = nowUtc,
+                        Count = 0,
+                        SuppressedCount = 0
+                    };
                     _unknownLogStates[key] = state;
                 }
 
@@ -104,12 +124,10 @@ namespace ServerCore
                 {
                     suppressed = state.SuppressedCount;
                     state.SuppressedCount = 0;
-
                     return true;
                 }
 
                 state.SuppressedCount++;
-
                 return false;
             }
         }
@@ -119,7 +137,9 @@ namespace ServerCore
             Socket socket = _socket;
 
             if (socket == null)
+            {
                 return;
+            }
 
             try
             {
@@ -138,7 +158,9 @@ namespace ServerCore
             Task recvTask = _recvTask;
 
             if (socket == null && cts == null && recvTask == null)
+            {
                 return;
+            }
 
             cts?.Cancel();
 

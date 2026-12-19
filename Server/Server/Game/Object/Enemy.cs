@@ -1,4 +1,3 @@
-// 서버 측 몬스터 처리.
 using Google.Protobuf.Protocol;
 using Server.Data;
 using Server.Game.Room;
@@ -12,12 +11,35 @@ namespace Server.Game.Object
 {
     public class Enemy : GameObject
     {
-        public int TemplateId { get; private set; }
-        public float HurtBoxOffsetX { get; private set; }
-        public float HurtBoxOffsetY { get; private set; }
-        public float CombatLineOffsetY { get; private set; }
-        public float CombatAnchorOffsetX { get; private set; }
-        public float CombatAnchorOffsetY { get; private set; }
+        public int TemplateId
+        {
+            get; private set;
+        }
+
+        public float HurtBoxOffsetX
+        {
+            get; private set;
+        }
+
+        public float HurtBoxOffsetY
+        {
+            get; private set;
+        }
+
+        public float CombatLineOffsetY
+        {
+            get; private set;
+        }
+
+        public float CombatAnchorOffsetX
+        {
+            get; private set;
+        }
+
+        public float CombatAnchorOffsetY
+        {
+            get; private set;
+        }
         public float HitRadius { get; private set; } = 0.5f;
         private float FacingSign => Info?.PosInfo?.MoveDir == MoveDir.Left ? -1f : 1f;
         public float HitCenterX => Info?.PosInfo == null ? 0f : Info.PosInfo.PosX + HurtBoxOffsetX * FacingSign;
@@ -69,6 +91,7 @@ namespace Server.Game.Object
             ObjectType = GameObjectType.Enemy;
         }
 
+
         public void Init(int tmpId)
         {
             TemplateId = tmpId;
@@ -101,6 +124,9 @@ namespace Server.Game.Object
 
             if (templateId == 1)
             {
+                // Match the Unity enemy_Bakal Base/Shadow transform exactly.
+                // PositionInfo is the prefab root; navigation and combat use the
+                // visible foot/shadow point, mirrored only by facing direction.
                 HurtBoxOffsetX = BakalShadowWorldOffsetX;
                 HurtBoxOffsetY = BakalShadowWorldOffsetY;
                 CombatLineOffsetY = BakalShadowWorldOffsetY;
@@ -113,20 +139,27 @@ namespace Server.Game.Object
         public void Update()
         {
             if (IsDead)
+            {
                 return;
+            }
 
             if (Room?.RoomType == Google.Protobuf.Protocol.RoomType.Bakal && BakalAiEnabledForCollisionTest == false)
             {
                 if (Info?.PosInfo != null)
+                {
                     Info.PosInfo.State = PlayerState.Idle;
+                }
 
                 return;
             }
 
+            // Skill timers run first so meteor can lock movement before the patrol tick.
             ProcIdle();
 
             if (CurrentPlayerState == PlayerState.Skill)
+            {
                 ProcSkill();
+            }
 
             UpdateBakalAiMovement();
         }
@@ -134,26 +167,33 @@ namespace Server.Game.Object
         private void UpdateBakalAiMovement()
         {
             if (Room == null || Room.RoomType != Google.Protobuf.Protocol.RoomType.Bakal || Info?.PosInfo == null)
+            {
                 return;
+            }
 
             long now = Environment.TickCount64;
             long elapsed = now - _lastAiMoveTime;
 
             if (elapsed < BakalAiMoveIntervalMs)
+            {
                 return;
+            }
 
             _lastAiMoveTime = now;
 
             if (IsBakalActionLocked(now))
+            {
                 return;
+            }
 
             if (BakalMeleeEnabled)
             {
-                Player meleeTarget =
-                    FindBakalMeleeTarget(now, out string targetPolicy, out float distance, out MoveDir moveDir);
+                Player meleeTarget = FindBakalMeleeTarget(now, out string targetPolicy, out float distance, out MoveDir moveDir);
 
                 if (meleeTarget != null && TryBakalMeleeAttack(meleeTarget, distance, moveDir, now, targetPolicy))
+                {
                     return;
+                }
             }
 
             UpdateBakalPatrol(now, elapsed);
@@ -171,7 +211,9 @@ namespace Server.Game.Object
             moveDir = Info?.PosInfo?.MoveDir ?? MoveDir.Right;
 
             if (Room == null || Info?.PosInfo == null)
+            {
                 return null;
+            }
 
             List<Player> players = Room.GetPlayersSnapshot();
             Player aggroTarget = FindAggroTarget(players, now);
@@ -180,7 +222,6 @@ namespace Server.Game.Object
             {
                 policy = "AggroInRange";
                 distance = GetRootDistanceTo(aggroTarget, out moveDir);
-
                 return aggroTarget;
             }
 
@@ -190,26 +231,33 @@ namespace Server.Game.Object
             foreach (Player player in players)
             {
                 if (IsBakalHumanTarget(player) == false)
+                {
                     continue;
+                }
 
                 if (IsBakalMeleeTargetValid(player, out float horizontalDelta, out float verticalDelta) == false)
+                {
                     continue;
+                }
 
                 float score = horizontalDelta * horizontalDelta + verticalDelta * verticalDelta;
 
                 if (score >= bestDistance)
+                {
                     continue;
+                }
 
                 bestDistance = score;
                 nearest = player;
             }
 
             if (nearest == null)
+            {
                 return null;
+            }
 
             policy = "PatrolContact";
             distance = GetRootDistanceTo(nearest, out moveDir);
-
             return nearest;
         }
 
@@ -218,19 +266,19 @@ namespace Server.Game.Object
             moveDir = Info?.PosInfo?.MoveDir ?? MoveDir.Right;
 
             if (target?.Info?.PosInfo == null || Info?.PosInfo == null)
+            {
                 return 0f;
+            }
 
             float dx = target.Info.PosInfo.PosX - Info.PosInfo.PosX;
             float dy = target.Info.PosInfo.PosY - Info.PosInfo.PosY;
             moveDir = dx < 0f ? MoveDir.Left : MoveDir.Right;
-
             return (float)Math.Sqrt(dx * dx + dy * dy);
         }
 
         private Player FindAiTarget(long now)
         {
             string ignored;
-
             return FindAiTarget(now, out ignored);
         }
 
@@ -239,7 +287,9 @@ namespace Server.Game.Object
             policy = "None";
 
             if (Room == null || Info?.PosInfo == null)
+            {
                 return null;
+            }
 
             List<Player> players = Room.GetPlayersSnapshot();
             Player aggroTarget = FindAggroTarget(players, now);
@@ -247,7 +297,6 @@ namespace Server.Game.Object
             if (aggroTarget != null)
             {
                 policy = "Aggro";
-
                 return aggroTarget;
             }
 
@@ -256,7 +305,6 @@ namespace Server.Game.Object
             if (nearest != null)
             {
                 policy = "Nearest";
-
                 return nearest;
             }
 
@@ -266,12 +314,16 @@ namespace Server.Game.Object
         private Player FindAggroTarget(List<Player> players, long now)
         {
             if (_aggroPlayerId == 0 || now > _aggroUntilTime)
+            {
                 return null;
+            }
 
             foreach (Player player in players)
             {
                 if (IsBakalHumanTarget(player) == false || player.Id != _aggroPlayerId)
+                {
                     continue;
+                }
 
                 return player;
             }
@@ -287,14 +339,18 @@ namespace Server.Game.Object
             foreach (Player player in players)
             {
                 if (IsBakalHumanTarget(player) == false)
+                {
                     continue;
+                }
 
                 float dx = player.Info.PosInfo.PosX - Info.PosInfo.PosX;
                 float dy = player.Info.PosInfo.PosY - Info.PosInfo.PosY;
                 float distSq = dx * dx + dy * dy;
 
                 if (distSq >= bestDistSq)
+                {
                     continue;
+                }
 
                 bestDistSq = distSq;
                 nearest = player;
@@ -306,23 +362,28 @@ namespace Server.Game.Object
         public void RegisterAggro(Player attacker, string reason)
         {
             if (IsBakalHumanTarget(attacker) == false)
+            {
                 return;
+            }
 
             long now = Environment.TickCount64;
             _aggroPlayerId = attacker.Id;
             _aggroUntilTime = now + BakalAggroDurationMs;
-            Console.WriteLine(
-                $"[ENEMY_AI] AggroChanged. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={attacker.Info?.Name}, TargetId={attacker.Id}, Reason={reason}, UntilMs={BakalAggroDurationMs}");
+            Console.WriteLine($"[ENEMY_AI] AggroChanged. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={attacker.Info?.Name}, TargetId={attacker.Id}, Reason={reason}, UntilMs={BakalAggroDurationMs}");
         }
 
         private bool TryBakalMeleeAttack(Player target, float distance, MoveDir moveDir, long now, string targetPolicy)
         {
-            if (IsBakalHumanTarget(target) == false ||
-                IsBakalMeleeTargetValid(target, out float horizontalDelta, out float verticalDelta) == false)
+            if (IsBakalHumanTarget(target) == false
+                || IsBakalMeleeTargetValid(target, out float horizontalDelta, out float verticalDelta) == false)
+            {
                 return false;
+            }
 
             if (now - _lastMeleeAttackTime < BakalMeleeCooldownMs)
+            {
                 return false;
+            }
 
             _lastMeleeAttackTime = now;
             _actionLockedUntilTime = now + BakalMeleeActionLockMs;
@@ -331,17 +392,17 @@ namespace Server.Game.Object
             BroadcastEnemyMove(PlayerState.Atk, moveDir);
             BroadcastEnemySkill(BakalMeleeSkillId);
             ApplyMeleeDamage(target, distance, horizontalDelta, verticalDelta, targetPolicy);
-
             return true;
         }
 
         private static bool IsBakalHumanTarget(Player player)
         {
             if (player == null || player.IsDead || player.Info?.PosInfo == null)
+            {
                 return false;
+            }
 
             string name = player.Info.Name ?? string.Empty;
-
             return name.StartsWith("PD_Dummy", StringComparison.Ordinal) == false;
         }
 
@@ -351,18 +412,23 @@ namespace Server.Game.Object
             verticalDelta = float.MaxValue;
 
             if (target?.Info?.PosInfo == null || Info?.PosInfo == null)
+            {
                 return false;
+            }
 
+            // Match the player->enemy hit model: combat anchors represent the visible foot/shadow line,
+            // while raw root positions can be far from the sprite's real attack contact point.
             horizontalDelta = Math.Abs(target.CombatAnchorX - CombatAnchorX);
             verticalDelta = Math.Abs(target.CombatAnchorY - CombatAnchorY);
-
             return horizontalDelta <= BakalMeleeRange && verticalDelta <= BakalMeleeLineHalfHeight;
         }
 
         private void BroadcastEnemySkill(int skillId)
         {
             if (Room == null)
+            {
                 return;
+            }
 
             S_Skill skill = new S_Skill { Info = new SkillInfo() };
             skill.PlayerId = Info.ObjectId;
@@ -370,15 +436,15 @@ namespace Server.Game.Object
             Room.Broadcast(skill);
         }
 
-        private void ApplyMeleeDamage(Player target, float distance, float horizontalDelta, float verticalDelta,
-                                      string targetPolicy)
+        private void ApplyMeleeDamage(Player target, float distance, float horizontalDelta, float verticalDelta, string targetPolicy)
         {
             int damage = Math.Max(0, BakalMeleeRawDamage - target.TotalDefence);
-            Console.WriteLine(
-                $"[ENEMY_AI] MeleeAttack. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target.Info?.Name}, TargetId={target.Id}, TargetPolicy={targetPolicy}, RootDist={distance:0.00}, EnemyRoot=({Info?.PosInfo?.PosX ?? 0f:0.00},{Info?.PosInfo?.PosY ?? 0f:0.00}), EnemyCombatAnchor=({CombatAnchorX:0.00},{CombatAnchorY:0.00}), TargetRoot=({target.Info?.PosInfo?.PosX ?? 0f:0.00},{target.Info?.PosInfo?.PosY ?? 0f:0.00}), TargetCombatAnchor=({target.CombatAnchorX:0.00},{target.CombatAnchorY:0.00}), HorizontalDelta={horizontalDelta:0.00}, VerticalDelta={verticalDelta:0.00}, Range={BakalMeleeRange:0.00}, LineHalfHeight={BakalMeleeLineHalfHeight:0.00}, RawDamage={BakalMeleeRawDamage}, Defence={target.TotalDefence}, Damage={damage}, CooldownMs={BakalMeleeCooldownMs}");
+            Console.WriteLine($"[ENEMY_AI] MeleeAttack. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target.Info?.Name}, TargetId={target.Id}, TargetPolicy={targetPolicy}, RootDist={distance:0.00}, EnemyRoot=({Info?.PosInfo?.PosX ?? 0f:0.00},{Info?.PosInfo?.PosY ?? 0f:0.00}), EnemyCombatAnchor=({CombatAnchorX:0.00},{CombatAnchorY:0.00}), TargetRoot=({target.Info?.PosInfo?.PosX ?? 0f:0.00},{target.Info?.PosInfo?.PosY ?? 0f:0.00}), TargetCombatAnchor=({target.CombatAnchorX:0.00},{target.CombatAnchorY:0.00}), HorizontalDelta={horizontalDelta:0.00}, VerticalDelta={verticalDelta:0.00}, Range={BakalMeleeRange:0.00}, LineHalfHeight={BakalMeleeLineHalfHeight:0.00}, RawDamage={BakalMeleeRawDamage}, Defence={target.TotalDefence}, Damage={damage}, CooldownMs={BakalMeleeCooldownMs}");
 
             if (damage <= 0)
+            {
                 return;
+            }
 
             target.OnDamaged(damage, this);
 
@@ -389,19 +455,23 @@ namespace Server.Game.Object
             collision.Playerinfo.Damage = damage;
 
             if (collision.Playerinfo.StatInfo == null)
+            {
                 collision.Playerinfo.StatInfo = new StatInfo();
+            }
+
             collision.Playerinfo.StatInfo.Hp = Math.Max(0, (int)target.HP);
             collision.Playerinfo.StatInfo.MaxHp = Math.Max(1, (int)target.MaxHP);
 
-            Console.WriteLine(
-                $"[ENEMY_AI] S_Collision broadcast. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target.Info?.Name}, TargetId={target.Id}, ObjectId={collision.Playerinfo.ObjectId}, Damage={collision.Playerinfo.Damage}, Hp={collision.Playerinfo.StatInfo.Hp}/{collision.Playerinfo.StatInfo.MaxHp}");
+            Console.WriteLine($"[ENEMY_AI] S_Collision broadcast. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target.Info?.Name}, TargetId={target.Id}, ObjectId={collision.Playerinfo.ObjectId}, Damage={collision.Playerinfo.Damage}, Hp={collision.Playerinfo.StatInfo.Hp}/{collision.Playerinfo.StatInfo.MaxHp}");
             Room.Broadcast(collision);
         }
 
         private void UpdateBakalPatrol(long now, long elapsed)
         {
             if (Info?.PosInfo == null)
+            {
                 return;
+            }
 
             if (now >= _nextPatrolTargetTime)
             {
@@ -417,7 +487,6 @@ namespace Server.Game.Object
             if (dist <= 0.1f)
             {
                 BroadcastEnemyMove(PlayerState.Idle, enemyPos.MoveDir);
-
                 return;
             }
 
@@ -431,7 +500,6 @@ namespace Server.Game.Object
             {
                 PickBakalPatrolTarget();
                 BroadcastEnemyMove(PlayerState.Idle, enemyPos.MoveDir);
-
                 return;
             }
 
@@ -446,14 +514,12 @@ namespace Server.Game.Object
 
         private void PickBakalPatrolTarget()
         {
-            if (MovementBoundsProvider.TryGetRandomPoint(RoomType.Bakal, _aiRandom, out float anchorX,
-                                                         out float anchorY))
+            if (MovementBoundsProvider.TryGetRandomPoint(RoomType.Bakal, _aiRandom, out float anchorX, out float anchorY))
             {
                 MoveDir targetDir = anchorX < CombatAnchorX ? MoveDir.Left : MoveDir.Right;
                 float targetSign = targetDir == MoveDir.Left ? -1f : 1f;
                 _patrolTargetX = anchorX - CombatAnchorOffsetX * targetSign;
                 _patrolTargetY = anchorY - CombatAnchorOffsetY;
-
                 return;
             }
 
@@ -468,7 +534,6 @@ namespace Server.Game.Object
                 float sign = moveDir == MoveDir.Left ? -1f : 1f;
                 float anchorX = rootX + CombatAnchorOffsetX * sign;
                 float anchorY = rootY + CombatAnchorOffsetY;
-
                 return MovementBoundsProvider.IsWalkable(RoomType.Bakal, anchorX, anchorY);
             }
 
@@ -483,7 +548,9 @@ namespace Server.Game.Object
         private static void ClampBakalAiBounds(PositionInfo posInfo)
         {
             if (MovementBoundsProvider.TryGet(RoomType.Bakal, out _))
+            {
                 return;
+            }
 
             posInfo.PosX = Math.Max(BakalAiMinX, Math.Min(BakalAiMaxX, posInfo.PosX));
             posInfo.PosY = Math.Max(BakalAiMinY, Math.Min(BakalAiMaxY, posInfo.PosY));
@@ -492,27 +559,40 @@ namespace Server.Game.Object
         private void BroadcastEnemyMove(PlayerState state, MoveDir moveDir)
         {
             if (Room == null || Info?.PosInfo == null)
+            {
                 return;
+            }
 
-            S_Move move = new S_Move { PlayerId = Info.ObjectId,
-                                       PosInfo = new PositionInfo { PosX = Info.PosInfo.PosX, PosY = Info.PosInfo.PosY,
-                                                                    State = state, MoveDir = moveDir } };
+            S_Move move = new S_Move
+            {
+                PlayerId = Info.ObjectId,
+                PosInfo = new PositionInfo
+                {
+                    PosX = Info.PosInfo.PosX,
+                    PosY = Info.PosInfo.PosY,
+                    State = state,
+                    MoveDir = moveDir
+                }
+            };
 
             Room.Broadcast(move);
         }
+
+
 
         private void LogBakalAiPatrol(float distanceBeforeMove, float step)
         {
             _aiMoveLogCount++;
 
             if (_aiMoveLogCount > 8 && _aiMoveLogCount % 20 != 0)
+            {
                 return;
+            }
 
             float targetSign = Info.PosInfo.MoveDir == MoveDir.Left ? -1f : 1f;
             float targetAnchorX = _patrolTargetX + CombatAnchorOffsetX * targetSign;
             float targetAnchorY = _patrolTargetY + CombatAnchorOffsetY;
-            Console.WriteLine(
-                $"[ENEMY_AI] Patrol. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Root=({Info.PosInfo.PosX:0.00},{Info.PosInfo.PosY:0.00}), CombatAnchor=({CombatAnchorX:0.00},{CombatAnchorY:0.00}), TargetRoot=({_patrolTargetX:0.00},{_patrolTargetY:0.00}), TargetAnchor=({targetAnchorX:0.00},{targetAnchorY:0.00}), Dir={Info.PosInfo.MoveDir}, DistBefore={distanceBeforeMove:0.00}, Step={step:0.00}");
+            Console.WriteLine($"[ENEMY_AI] Patrol. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Root=({Info.PosInfo.PosX:0.00},{Info.PosInfo.PosY:0.00}), CombatAnchor=({CombatAnchorX:0.00},{CombatAnchorY:0.00}), TargetRoot=({_patrolTargetX:0.00},{_patrolTargetY:0.00}), TargetAnchor=({targetAnchorX:0.00},{targetAnchorY:0.00}), Dir={Info.PosInfo.MoveDir}, DistBefore={distanceBeforeMove:0.00}, Step={step:0.00}");
         }
 
         private void LogBakalAiIdleInRange(Player target, float distance, string targetPolicy)
@@ -520,10 +600,11 @@ namespace Server.Game.Object
             _aiMoveLogCount++;
 
             if (_aiMoveLogCount > 8 && _aiMoveLogCount % 20 != 0)
+            {
                 return;
+            }
 
-            Console.WriteLine(
-                $"[ENEMY_AI] IdleInRange. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target?.Info?.Name}, TargetId={target?.Id ?? 0}, TargetPolicy={targetPolicy}, Pos=({Info.PosInfo.PosX:0.00},{Info.PosInfo.PosY:0.00}), Dist={distance:0.00}, Stop={BakalAiStopDistance:0.00}");
+            Console.WriteLine($"[ENEMY_AI] IdleInRange. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target?.Info?.Name}, TargetId={target?.Id ?? 0}, TargetPolicy={targetPolicy}, Pos=({Info.PosInfo.PosX:0.00},{Info.PosInfo.PosY:0.00}), Dist={distance:0.00}, Stop={BakalAiStopDistance:0.00}");
         }
 
         private void LogBakalAiMove(Player target, float distanceBeforeMove, float step, string targetPolicy)
@@ -531,10 +612,11 @@ namespace Server.Game.Object
             _aiMoveLogCount++;
 
             if (_aiMoveLogCount > 8 && _aiMoveLogCount % 20 != 0)
+            {
                 return;
+            }
 
-            Console.WriteLine(
-                $"[ENEMY_AI] Move. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target?.Info?.Name}, TargetId={target?.Id ?? 0}, TargetPolicy={targetPolicy}, Pos=({Info.PosInfo.PosX:0.00},{Info.PosInfo.PosY:0.00}), DistBefore={distanceBeforeMove:0.00}, Step={step:0.00}, Bounds=({BakalAiMinX:0.00},{BakalAiMinY:0.00})..({BakalAiMaxX:0.00},{BakalAiMaxY:0.00})");
+            Console.WriteLine($"[ENEMY_AI] Move. RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, Target={target?.Info?.Name}, TargetId={target?.Id ?? 0}, TargetPolicy={targetPolicy}, Pos=({Info.PosInfo.PosX:0.00},{Info.PosInfo.PosY:0.00}), DistBefore={distanceBeforeMove:0.00}, Step={step:0.00}, Bounds=({BakalAiMinX:0.00},{BakalAiMinY:0.00})..({BakalAiMaxX:0.00},{BakalAiMaxY:0.00})");
         }
 
         public void ProcIdle()
@@ -542,25 +624,37 @@ namespace Server.Game.Object
             _currentTime = Environment.TickCount64;
 
             if (IsBakalActionLocked(_currentTime))
+            {
                 return;
+            }
 
             _elapsedTime = _currentTime - _lastUsedTime;
 
-            if (_elapsedTime >= 20000)
+            if (_elapsedTime >= 20000) // 20초가 지났다면
             {
                 CurrentPlayerState = PlayerState.Skill;
                 _lastUsedTime = Environment.TickCount64;
             }
         }
 
-        public void ProcMoving() {}
+        public void ProcMoving()
+        {
 
-        public void ProcAtk() {}
+
+
+        }
+
+        public void ProcAtk()
+        {
+
+        }
 
         public void ProcSkill()
         {
             if (IsDead || Room == null)
+            {
                 return;
+            }
 
             long now = Environment.TickCount64;
             _actionLockedUntilTime = now + BakalMeteorActionLockMs;
@@ -573,14 +667,15 @@ namespace Server.Game.Object
 
             BroadcastEnemySkill(4);
             CurrentPlayerState = PlayerState.Idle;
-            Console.WriteLine(
-                $"[ENEMY_AI] Action locked. Reason=Meteor, RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, LockMs={BakalMeteorActionLockMs}");
+            Console.WriteLine($"[ENEMY_AI] Action locked. Reason=Meteor, RoomId={Room?.RoomId ?? 0}, EnemyId={Id}, LockMs={BakalMeteorActionLockMs}");
         }
 
         public override void OnDead(GameObject attacker)
         {
             if (_deathHandled)
+            {
                 return;
+            }
 
             _deathHandled = true;
 
@@ -599,7 +694,9 @@ namespace Server.Game.Object
             }
 
             if (Room == null)
+            {
                 return;
+            }
 
             S_Die s_Die = new S_Die();
             s_Die.Player = Info;
@@ -607,7 +704,9 @@ namespace Server.Game.Object
             Room.Broadcast(s_Die);
 
             if (Room.RoomType == Google.Protobuf.Protocol.RoomType.Bakal)
+            {
                 Room.HandleDungeonClear(this);
+            }
         }
 
         private RewardData GetRewardData()
@@ -616,7 +715,9 @@ namespace Server.Game.Object
             DataManager.MonsterDict.TryGetValue(TemplateId, out monsterData);
 
             if (monsterData == null || monsterData.rewards == null)
+            {
                 return null;
+            }
 
             int rand = new Random().Next(1, 101);
 
@@ -636,3 +737,36 @@ namespace Server.Game.Object
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

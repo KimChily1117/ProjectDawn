@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -24,11 +24,15 @@ namespace ServerCore
                 _jobQueue.Enqueue(job);
 
                 if (_flush == false)
+                {
                     flush = _flush = true;
+                }
             }
 
             if (flush)
+            {
                 Flush();
+            }
         }
 
         void Flush()
@@ -38,7 +42,9 @@ namespace ServerCore
                 Action action = Pop();
 
                 if (action == null)
+                {
                     return;
+                }
 
                 action.Invoke();
             }
@@ -51,7 +57,6 @@ namespace ServerCore
                 if (_jobQueue.Count == 0)
                 {
                     _flush = false;
-
                     return null;
                 }
 

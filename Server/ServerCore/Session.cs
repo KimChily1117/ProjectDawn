@@ -1,4 +1,3 @@
-// TCP 세션과 비동기 송수신.
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -12,6 +11,7 @@ namespace ServerCore
     {
         public static readonly int HeaderSize = 2;
 
+        // [size(2)][packetId(2)][ ... ][size(2)][packetId(2)][ ... ]
         public sealed override int OnRecv(ArraySegment<byte> buffer)
         {
             int processLen = 0;
@@ -21,16 +21,22 @@ namespace ServerCore
             {
                 // 최소한 헤더는 파싱할 수 있는지 확인
                 if (buffer.Count < HeaderSize)
+                {
                     break;
+                }
 
                 // 패킷이 완전체로 도착했는지 확인
                 ushort dataSize = BitConverter.ToUInt16(buffer.Array, buffer.Offset);
 
                 if (dataSize < HeaderSize + sizeof(ushort))
+                {
                     throw new FormatException("Packet size must include both size and message id.");
+                }
 
                 if (buffer.Count < dataSize)
+                {
                     break;
+                }
 
                 // 여기까지 왔으면 패킷 조립 가능
                 OnRecvPacket(new ArraySegment<byte>(buffer.Array, buffer.Offset, dataSize));
@@ -40,22 +46,33 @@ namespace ServerCore
                 buffer = new ArraySegment<byte>(buffer.Array, buffer.Offset + dataSize, buffer.Count - dataSize);
             }
 
+
+
             return processLen;
         }
 
         public abstract void OnRecvPacket(ArraySegment<byte> buffer);
     }
 
+    // One bounded queue owns both queued and in-flight bytes. A short TCP send consumes only
+    // BytesTransferred; the remaining suffix is retained for the next SendAsync call.
     public sealed class BoundedSendQueue
     {
         readonly LinkedList<ArraySegment<byte>> buffers = new LinkedList<ArraySegment<byte>>();
         readonly int limit;
-        public int Bytes { get; private set; }
+
+        public int Bytes
+        {
+            get; private set;
+        }
 
         public BoundedSendQueue(int limit = 4 * 1024 * 1024)
         {
             if (limit < 1)
+            {
                 throw new ArgumentOutOfRangeException(nameof(limit));
+            }
+
             this.limit = limit;
         }
 
@@ -66,18 +83,27 @@ namespace ServerCore
             foreach (var b in incoming)
             {
                 if (b.Array == null)
+                {
                     throw new ArgumentException("Missing send buffer");
+                }
+
                 total += b.Count;
             }
 
             if (total > limit)
+            {
                 return false;
+            }
 
             foreach (var b in incoming)
+            {
                 if (b.Count > 0)
+                {
                     buffers.AddLast(b);
-            Bytes = (int)total;
+                }
+            }
 
+            Bytes = (int)total;
             return true;
         }
 
@@ -89,7 +115,10 @@ namespace ServerCore
             foreach (var b in buffers)
             {
                 if (left <= 0 || result.Count == maxSegments)
+                {
                     break;
+                }
+
                 int count = Math.Min(b.Count, left);
                 result.Add(new ArraySegment<byte>(b.Array, b.Offset, count));
                 left -= count;
@@ -101,7 +130,10 @@ namespace ServerCore
         public void Consume(int count)
         {
             if (count < 1 || count > Bytes)
+            {
                 throw new ArgumentOutOfRangeException(nameof(count));
+            }
+
             Bytes -= count;
 
             while (count > 0)
@@ -139,22 +171,33 @@ namespace ServerCore
         readonly SocketAsyncEventArgs _recvArgs = new SocketAsyncEventArgs();
         bool _sending;
         int _batchBytes;
+
         public int PendingSendBytes
         {
-            get {
-                lock (_lock) return _sendQueue.Bytes;
+            get
+            {
+                lock (_lock)
+                {
+                    return _sendQueue.Bytes;
+                }
             }
         }
 
         public abstract void OnConnected(EndPoint endPoint);
+
         public abstract int OnRecv(ArraySegment<byte> buffer);
+
         public abstract void OnSend(int numOfBytes);
+
         public abstract void OnDisconnected(EndPoint endPoint);
 
         public void Start(Socket socket)
         {
             if (_socket != null)
+            {
                 throw new InvalidOperationException("Session already started");
+            }
+
             _socket = socket;
             _recvArgs.Completed += OnRecvCompleted;
             _sendArgs.Completed += OnSendCompleted;
@@ -168,12 +211,14 @@ namespace ServerCore
             lock (_lock)
             {
                 if (_disconnected != 0)
+                {
                     return;
+                }
 
                 if (!_sendQueue.TryEnqueue(buffers))
                 {
+                    Console.WriteLine("[SESSION_SEND_CAPACITY] pending=" + _sendQueue.Bytes);
                     Disconnect();
-
                     return;
                 }
 
@@ -188,18 +233,18 @@ namespace ServerCore
         public void Disconnect()
         {
             if (Interlocked.Exchange(ref _disconnected, 1) != 0)
+            {
                 return;
+            }
+
             EndPoint peer = null;
+
             try
             {
                 peer = _socket?.RemoteEndPoint;
             }
-            catch (SocketException)
-            {
-            }
-            catch (ObjectDisposedException)
-            {
-            }
+            catch (SocketException) { }
+            catch (ObjectDisposedException) { }
 
             try
             {
@@ -215,12 +260,8 @@ namespace ServerCore
                 {
                     _socket?.Shutdown(SocketShutdown.Both);
                 }
-                catch (SocketException)
-                {
-                }
-                catch (ObjectDisposedException)
-                {
-                }
+                catch (SocketException) { }
+                catch (ObjectDisposedException) { }
 
                 _socket?.Close();
                 lock (_lock)
@@ -230,6 +271,7 @@ namespace ServerCore
             }
         }
 
+        // Called with _lock held. Synchronous completions use a loop, not recursive callbacks.
         void PumpSend()
         {
             try
@@ -240,14 +282,26 @@ namespace ServerCore
                     _batchBytes = 0;
 
                     foreach (var b in batch)
+                    {
                         _batchBytes += b.Count;
-                    _sendArgs.BufferList = batch;
+                    }
+
+                    if (batch.Count == 1)
+                    {
+                        var b = batch[0];
+                        _sendArgs.SetBuffer(b.Array, b.Offset, b.Count);
+                    }
+                    else _sendArgs.BufferList = batch;
 
                     if (_socket.SendAsync(_sendArgs))
+                    {
                         return;
+                    }
 
                     if (!CompleteSend(_sendArgs))
+                    {
                         return;
+                    }
                 }
 
                 _sending = false;
@@ -261,37 +315,41 @@ namespace ServerCore
 
         bool CompleteSend(SocketAsyncEventArgs args)
         {
-            _sendArgs.BufferList = null;
+            if (_sendArgs.BufferList != null) _sendArgs.BufferList = null;
+            else _sendArgs.SetBuffer(null,0,0);
 
             if (_disconnected != 0)
+            {
                 return false;
+            }
 
-            if (args.SocketError != SocketError.Success || args.BytesTransferred <= 0 ||
-                args.BytesTransferred > _batchBytes)
+            if (args.SocketError != SocketError.Success || args.BytesTransferred <= 0 || args.BytesTransferred > _batchBytes)
             {
                 Disconnect();
-
                 return false;
             }
 
             _sendQueue.Consume(args.BytesTransferred);
             OnSend(args.BytesTransferred);
-
             return true;
         }
 
         void OnSendCompleted(object sender, SocketAsyncEventArgs args)
         {
             lock (_lock)
-            try
             {
-                if (CompleteSend(args))
-                    PumpSend();
-            }
-            catch (Exception e)
-            {
-                Console.WriteLine("Send completion: " + e.GetType().Name);
-                Disconnect();
+                try
+                {
+                    if (CompleteSend(args))
+                    {
+                        PumpSend();
+                    }
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine("Send completion: " + e.GetType().Name);
+                    Disconnect();
+                }
             }
         }
 
@@ -307,17 +365,20 @@ namespace ServerCore
                     if (segment.Count == 0)
                     {
                         Disconnect();
-
                         return;
                     }
 
                     _recvArgs.SetBuffer(segment.Array, segment.Offset, segment.Count);
 
                     if (_socket.ReceiveAsync(_recvArgs))
+                    {
                         return;
+                    }
 
                     if (!CompleteRecv(_recvArgs))
+                    {
                         return;
+                    }
                 }
             }
             catch (Exception e)
@@ -330,13 +391,13 @@ namespace ServerCore
         bool CompleteRecv(SocketAsyncEventArgs args)
         {
             if (_disconnected != 0)
+            {
                 return false;
+            }
 
-            if (args.SocketError != SocketError.Success || args.BytesTransferred <= 0 ||
-                !_recvBuffer.OnWrite(args.BytesTransferred))
+            if (args.SocketError != SocketError.Success || args.BytesTransferred <= 0 || !_recvBuffer.OnWrite(args.BytesTransferred))
             {
                 Disconnect();
-
                 return false;
             }
 
@@ -345,7 +406,6 @@ namespace ServerCore
             if (processed < 0 || processed > _recvBuffer.DataSize || !_recvBuffer.OnRead(processed))
             {
                 Disconnect();
-
                 return false;
             }
 
@@ -357,7 +417,9 @@ namespace ServerCore
             try
             {
                 if (CompleteRecv(args))
+                {
                     RegisterRecv();
+                }
             }
             catch (Exception e)
             {

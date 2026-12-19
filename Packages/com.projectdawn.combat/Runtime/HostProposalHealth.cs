@@ -1,11 +1,20 @@
-// 방장 제안의 유효성 추적.
 namespace ProjectDawn.Combat
 {
+    // Missing actions remain rejected. A brief loss must not terminate an entire
+    // encounter; sustained lack of valid host progress still fails closed.
     public sealed class HostProposalHealth
     {
         public const long SilenceUs = 2000000;
-        public int Missing { get; private set; }
-        public long LastProgressUs { get; private set; }
+
+        public int Missing
+        {
+            get; private set;
+        }
+
+        public long LastProgressUs
+        {
+            get; private set;
+        }
 
         public void Progress(long evaluatedUs)
         {

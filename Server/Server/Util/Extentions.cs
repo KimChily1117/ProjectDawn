@@ -1,4 +1,4 @@
-using Server.DB;
+﻿using Server.DB;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -12,7 +12,6 @@ namespace Server
             try
             {
                 db.SaveChanges();
-
                 return true;
             }
             catch

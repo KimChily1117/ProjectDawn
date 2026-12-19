@@ -1,5 +1,4 @@
-// 운영 상태 조회 API.
-using Server.Game.Room;
+﻿using Server.Game.Room;
 using Server.Game.Match;
 using System;
 using System.Collections.Generic;
@@ -27,7 +26,8 @@ namespace Server.Monitoring
             _roomManager = roomManager ?? throw new ArgumentNullException(nameof(roomManager));
             _options = options ?? new MonitoringApiOptions();
             _startedAtUtc = DateTime.UtcNow;
-            _jsonOptions = new JsonSerializerOptions {
+            _jsonOptions = new JsonSerializerOptions
+            {
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 WriteIndented = false,
             };
@@ -36,7 +36,9 @@ namespace Server.Monitoring
         public void Start()
         {
             if (_listener != null)
+            {
                 return;
+            }
 
             _cts = new CancellationTokenSource();
             _listener = new HttpListener();
@@ -68,6 +70,7 @@ namespace Server.Monitoring
             while (cancellationToken.IsCancellationRequested == false)
             {
                 HttpListenerContext context = null;
+
                 try
                 {
                     context = await _listener.GetContextAsync();
@@ -80,7 +83,9 @@ namespace Server.Monitoring
                 catch (HttpListenerException)
                 {
                     if (cancellationToken.IsCancellationRequested)
+                    {
                         break;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -97,11 +102,15 @@ namespace Server.Monitoring
             }
             catch (Exception ex)
             {
-                Console.WriteLine(
-                    $"[MONITOR_API][WARN] Request failed. Path={context?.Request?.Url?.AbsolutePath}, Error={ex.Message}");
+                Console.WriteLine($"[MONITOR_API][WARN] Request failed. Path={context?.Request?.Url?.AbsolutePath}, Error={ex.Message}");
 
                 if (context != null)
-                    WriteJson(context.Response, 500, new { error = "InternalServerError" });
+                {
+                    WriteJson(context.Response, 500, new
+                    {
+                        error = "InternalServerError"
+                    });
+                }
             }
         }
 
@@ -115,61 +124,64 @@ namespace Server.Monitoring
             {
                 response.StatusCode = 204;
                 response.Close();
-
                 return;
             }
 
             if (string.Equals(request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) == false)
             {
-                WriteJson(response, 405, new { error = "MethodNotAllowed" });
-
+                WriteJson(response, 405, new
+                {
+                    error = "MethodNotAllowed"
+                });
                 return;
             }
 
             string path = request.Url.AbsolutePath.TrimEnd('/');
 
             if (string.IsNullOrWhiteSpace(path))
+            {
                 path = "/";
+            }
 
             if (string.Equals(path, "/api/health", StringComparison.OrdinalIgnoreCase))
             {
-                WriteJson(response, 200, new { ok = true, service = _options.ServerName, utcNow = DateTime.UtcNow });
-
+                WriteJson(response, 200, new
+                {
+                    ok = true,
+                    service = _options.ServerName,
+                    utcNow = DateTime.UtcNow
+                });
                 return;
             }
 
             if (string.Equals(path, "/api/server/status", StringComparison.OrdinalIgnoreCase))
             {
                 WriteJson(response, 200, CreateServerStatusSnapshot());
-
                 return;
             }
 
             if (string.Equals(path, "/api/players/online", StringComparison.OrdinalIgnoreCase))
             {
                 WriteJson(response, 200, SessionManager.Instance.CreateOnlinePlayersSnapshot());
-
                 return;
             }
 
             if (string.Equals(path, "/api/matching/queue", StringComparison.OrdinalIgnoreCase))
             {
                 WriteJson(response, 200, MatchManager.Instance.CreateQueueSnapshot());
-
                 return;
             }
+
 
             if (string.Equals(path, "/api/events/recent", StringComparison.OrdinalIgnoreCase))
             {
                 WriteJson(response, 200, RecentEventBuffer.Snapshot());
-
                 return;
             }
 
             if (string.Equals(path, "/api/rooms", StringComparison.OrdinalIgnoreCase))
             {
                 WriteJson(response, 200, _roomManager.GetRoomSnapshots());
-
                 return;
             }
 
@@ -182,8 +194,11 @@ namespace Server.Monitoring
 
                 if (int.TryParse(idPart, out roomId) == false)
                 {
-                    WriteJson(response, 400, new { error = "InvalidRoomId", roomId = idPart });
-
+                    WriteJson(response, 400, new
+                    {
+                        error = "InvalidRoomId",
+                        roomId = idPart
+                    });
                     return;
                 }
 
@@ -191,17 +206,23 @@ namespace Server.Monitoring
 
                 if (snapshot == null)
                 {
-                    WriteJson(response, 404, new { error = "RoomNotFound", roomId = roomId });
-
+                    WriteJson(response, 404, new
+                    {
+                        error = "RoomNotFound",
+                        roomId = roomId
+                    });
                     return;
                 }
 
                 WriteJson(response, 200, snapshot);
-
                 return;
             }
 
-            WriteJson(response, 404, new { error = "NotFound", path = path });
+            WriteJson(response, 404, new
+            {
+                error = "NotFound",
+                path = path
+            });
         }
 
         private ServerStatusSnapshot CreateServerStatusSnapshot()
@@ -211,7 +232,8 @@ namespace Server.Monitoring
             OnlinePlayersSnapshot onlinePlayers = SessionManager.Instance.CreateOnlinePlayersSnapshot();
             MatchingQueuesSnapshot matchingQueues = MatchManager.Instance.CreateQueueSnapshot();
 
-            return new ServerStatusSnapshot {
+            return new ServerStatusSnapshot
+            {
                 Online = true,
                 StartedAtUtc = _startedAtUtc,
                 SnapshotUpdatedAtUtc = _roomManager.SnapshotUpdatedAtUtc,
@@ -251,3 +273,7 @@ namespace Server.Monitoring
         }
     }
 }
+
+
+
+

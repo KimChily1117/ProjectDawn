@@ -1,5 +1,4 @@
-// 수신 버퍼.
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -19,28 +18,32 @@ namespace ServerCore
 
         public int DataSize
         {
-            get {
+            get
+            {
                 return _writePos - _readPos;
             }
         }
 
         public int FreeSize
         {
-            get {
+            get
+            {
                 return _buffer.Count - _writePos;
             }
         }
 
         public ArraySegment<byte> ReadSegment
         {
-            get {
+            get
+            {
                 return new ArraySegment<byte>(_buffer.Array, _buffer.Offset + _readPos, DataSize);
             }
         }
 
         public ArraySegment<byte> WriteSegment
         {
-            get {
+            get
+            {
                 return new ArraySegment<byte>(_buffer.Array, _buffer.Offset + _writePos, FreeSize);
             }
         }
@@ -66,20 +69,22 @@ namespace ServerCore
         public bool OnRead(int numOfBytes)
         {
             if (numOfBytes > DataSize)
+            {
                 return false;
+            }
 
             _readPos += numOfBytes;
-
             return true;
         }
 
         public bool OnWrite(int numOfBytes)
         {
             if (numOfBytes > FreeSize)
+            {
                 return false;
+            }
 
             _writePos += numOfBytes;
-
             return true;
         }
     }

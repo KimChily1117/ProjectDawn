@@ -1,5 +1,4 @@
-// 방 단위 작업을 순서대로 실행한다.
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,11 +8,13 @@ namespace Server.Game
 {
     public class JobSerializer
     {
+
         JobTimer _timer = new JobTimer();
 
         Queue<IJob> _jobQueue = new Queue<IJob>();
         object _lock = new object();
         bool _flush = false;
+
 
         public void PushAfter(int tickAfter, Action action)
         {
@@ -71,6 +72,7 @@ namespace Server.Game
         public void Flush()
         {
             _timer.Flush();
+
             // JobTimer의 Flush를 호출 해줌
 
             while (true)
@@ -78,7 +80,9 @@ namespace Server.Game
                 IJob job = Pop();
 
                 if (job == null)
+                {
                     return;
+                }
 
                 job.Execute();
             }
@@ -91,7 +95,6 @@ namespace Server.Game
                 if (_jobQueue.Count == 0)
                 {
                     _flush = false;
-
                     return null;
                 }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -32,12 +32,16 @@ namespace ServerCore
             Socket socket = args.UserToken as Socket;
 
             if (socket == null)
+            {
                 return;
+            }
 
             bool pending = socket.ConnectAsync(args);
 
             if (pending == false)
+            {
                 OnConnectCompleted(null, args);
+            }
         }
 
         void OnConnectCompleted(object sender, SocketAsyncEventArgs args)

@@ -11,9 +11,11 @@ namespace Server
     class SessionManager
     {
         static SessionManager _session = new SessionManager();
+
         public static SessionManager Instance
         {
-            get {
+            get
+            {
                 return _session;
             }
         }
@@ -44,25 +46,39 @@ namespace Server
             {
                 ClientSession session = null;
                 _sessions.TryGetValue(id, out session);
-
                 return session;
+            }
+        }
+
+        // 2026-12-06 loading progress relay (RoomTransferService.RelayLoadingProgress): the sessions matching a test, copied under the lock
+        public List<ClientSession> FindAll(Func<ClientSession, bool> match)
+        {
+            lock (_lock)
+            {
+                return _sessions.Values.Where(match).ToList();
             }
         }
 
         public ClientSession FindByUdpToken(string token)
         {
             if (string.IsNullOrEmpty(token))
+            {
                 return null;
+            }
 
             lock (_lock)
             {
                 foreach (ClientSession session in _sessions.Values)
                 {
                     if (session.UdpToken != token)
+                    {
                         continue;
+                    }
 
                     if (session.UdpTokenExpiresAt < DateTime.UtcNow)
+                    {
                         return null;
+                    }
 
                     return session;
                 }
@@ -74,17 +90,23 @@ namespace Server
         public ClientSession FindByUdpEndPoint(EndPoint endPoint)
         {
             if (endPoint == null)
+            {
                 return null;
+            }
 
             lock (_lock)
             {
                 foreach (ClientSession session in _sessions.Values)
                 {
                     if (session.UdpEndPoint == null)
+                    {
                         continue;
+                    }
 
                     if (session.UdpEndPoint.Equals(endPoint))
+                    {
                         return session;
+                    }
                 }
 
                 return null;
@@ -98,7 +120,6 @@ namespace Server
             if (session == null || endPoint == null)
             {
                 reason = "InvalidSessionOrEndPoint";
-
                 return false;
             }
 
@@ -107,19 +128,19 @@ namespace Server
                 if (_sessions.TryGetValue(session.SessionId, out ClientSession current) == false || current != session)
                 {
                     reason = "SessionNotFound";
-
                     return false;
                 }
 
                 foreach (ClientSession other in _sessions.Values)
                 {
                     if (other == null || other == session || other.UdpEndPoint == null)
+                    {
                         continue;
+                    }
 
                     if (other.UdpEndPoint.Equals(endPoint))
                     {
                         reason = "EndPointAlreadyRegistered";
-
                         return false;
                     }
                 }
@@ -127,7 +148,6 @@ namespace Server
                 if (session.UdpEndPoint != null && session.UdpEndPoint.Equals(endPoint) == false)
                 {
                     reason = "SessionAlreadyRegisteredToDifferentEndPoint";
-
                     return false;
                 }
 
@@ -136,7 +156,6 @@ namespace Server
                 session.UdpToken = null;
                 session.UdpTokenExpiresAt = DateTime.MinValue;
                 session.ResetUdpMoveSecurityState();
-
                 return true;
             }
         }
@@ -144,12 +163,16 @@ namespace Server
         public bool HasPendingTransferToRoom(int roomId)
         {
             if (roomId <= 0)
+            {
                 return false;
+            }
 
             lock (_lock)
             {
-                return _sessions.Values.Any(session => session != null && session.IsTransferring &&
-                                                       session.PendingRoomId == roomId);
+                return _sessions.Values.Any(session =>
+                    session != null &&
+                    session.IsTransferring &&
+                    session.PendingRoomId == roomId);
             }
         }
 
@@ -170,8 +193,24 @@ namespace Server
             }
 
             snapshot.Count = snapshot.Players.Count;
-
             return snapshot;
+        }
+
+        // 2026-12-06 mail notice: the live session playing that character (null when offline)
+        public ClientSession FindByPlayerDbId(int playerDbId)
+        {
+            lock (_lock)
+            {
+                foreach (ClientSession session in _sessions.Values)
+                {
+                    if (session.MyPlayer != null && session.MyPlayer.PlayerDbId == playerDbId)
+                    {
+                        return session;
+                    }
+                }
+
+                return null;
+            }
         }
 
         public void Remove(ClientSession session)
@@ -183,3 +222,5 @@ namespace Server
         }
     }
 }
+
+

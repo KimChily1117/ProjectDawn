@@ -1,4 +1,3 @@
-// 클라이언트 연결 세션.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -17,40 +16,149 @@ namespace Server
 {
     public partial class ClientSession : PacketSession
     {
-        public PlayerServerState ServerState { get; private set; }
+        public PlayerServerState ServerState
+        {
+            get; private set;
+        }
 
-        public Player MyPlayer { get; set; }
-        public bool ConnectionClosed { get; private set; }
-        public long DisconnectedAtMs { get; private set; }
-        public bool RaidResumePending { get; internal set; }
+        public Player MyPlayer
+        {
+            get; set;
+        }
+
+        public bool ConnectionClosed
+        {
+            get; private set;
+        }
+
+        public long DisconnectedAtMs
+        {
+            get; private set;
+        }
+
+        public bool RaidResumePending
+        {
+            get; internal set;
+        }
 
         internal void ResumeIngame()
         {
             ServerState = PlayerServerState.ServerStateIngame;
         }
 
-        public int SessionId { get; set; }
-        public string UdpToken { get; set; }
-        public DateTime UdpTokenExpiresAt { get; set; }
-        public EndPoint UdpEndPoint { get; set; }
-        public DateTime LastUdpSeenAt { get; set; }
-        public bool HasLastUdpMoveSequence { get; set; }
-        public uint LastUdpMoveSequence { get; set; }
-        public DateTime UdpMoveRateWindowStartedAt { get; set; }
-        public int UdpMoveRateWindowCount { get; set; }
-        public int UdpMoveRateLimitedDropCount { get; set; }
-        public bool HasLastAcceptedUdpMove { get; set; }
-        public float LastAcceptedUdpMoveX { get; set; }
-        public float LastAcceptedUdpMoveY { get; set; }
-        public DateTime LastAcceptedUdpMoveAt { get; set; }
-        public int UdpMoveSequenceDropCount { get; set; }
-        public int UdpMoveValidationDropCount { get; set; }
-        public bool IsTransferring { get; set; }
-        public int PendingRoomId { get; set; }
-        public RoomType PendingRoomType { get; set; }
-        public int PendingTransferId { get; set; }
-        public SceneType PendingSceneType { get; set; }
-        public int PendingMatchPartyId { get; set; }
+        public int SessionId
+        {
+            get; set;
+        }
+
+        public string UdpToken
+        {
+            get; set;
+        }
+
+        public DateTime UdpTokenExpiresAt
+        {
+            get; set;
+        }
+
+        public EndPoint UdpEndPoint
+        {
+            get; set;
+        }
+
+        public DateTime LastUdpSeenAt
+        {
+            get; set;
+        }
+
+        public bool HasLastUdpMoveSequence
+        {
+            get; set;
+        }
+
+        public uint LastUdpMoveSequence
+        {
+            get; set;
+        }
+
+        public DateTime UdpMoveRateWindowStartedAt
+        {
+            get; set;
+        }
+
+        public int UdpMoveRateWindowCount
+        {
+            get; set;
+        }
+
+        public int UdpMoveRateLimitedDropCount
+        {
+            get; set;
+        }
+
+        public bool HasLastAcceptedUdpMove
+        {
+            get; set;
+        }
+
+        public float LastAcceptedUdpMoveX
+        {
+            get; set;
+        }
+
+        public float LastAcceptedUdpMoveY
+        {
+            get; set;
+        }
+
+        public DateTime LastAcceptedUdpMoveAt
+        {
+            get; set;
+        }
+
+        public int UdpMoveSequenceDropCount
+        {
+            get; set;
+        }
+
+        public int UdpMoveValidationDropCount
+        {
+            get; set;
+        }
+
+        public bool IsTransferring
+        {
+            get; set;
+        }
+
+        public int PendingRoomId
+        {
+            get; set;
+        }
+
+        public RoomType PendingRoomType
+        {
+            get; set;
+        }
+
+        public int PendingTransferId
+        {
+            get; set;
+        }
+
+        public SceneType PendingSceneType
+        {
+            get; set;
+        }
+
+        public int PendingMatchPartyId
+        {
+            get; set;
+        }
+
+        // 2026-12-08 수련의 방: leaving the room returns the character to its door in Hendon Myre (RoomTransferService);
+        //  2026-12-11 generalised: the public-town arrival content to land on after a raid (0 = the Seria room as before)
+        public int PendingTownReturnContent;
 
         public void ClearPendingTransfer()
         {
@@ -86,8 +194,7 @@ namespace Server
             UdpMoveValidationDropCount = 0;
         }
 
-#region Network
-
+        #region Network
         public void Send(IMessage packet)
         {
             string msgName = packet.Descriptor.Name.Replace("_", string.Empty);
@@ -97,7 +204,6 @@ namespace Server
             if (size > ushort.MaxValue - 4)
             {
                 Disconnect();
-
                 return;
             }
 
@@ -133,10 +239,17 @@ namespace Server
                 var target = RoomManager.Instance.Find(PendingRoomId);
 
                 if (target?.UsesRaidCore == true)
+                {
                     target.Push(() => target.OnRaidDisconnected(this));
+                }
             }
 
             MatchManager.Instance.OnDisconnected(this);
+
+            if (MyPlayer != null)
+            {
+                TradeManager.Cancel(MyPlayer.PlayerDbId, "Disconnected"); // 2026-12-06 an open trade ends for both
+            }
 
             if (MyPlayer != null)
             {
@@ -145,14 +258,23 @@ namespace Server
                 if (currentRoom != null && IsTransferring == false)
                 {
                     if (currentRoom.UsesRaidCore)
+                    {
                         currentRoom.Push(() => currentRoom.OnRaidDisconnected(this));
+                    }
+                    // 2026-11-20: the town player also leaves the object registry (it was never removed on a town disconnect)
                     else
-                        currentRoom.Push(() => currentRoom.LeaveRoom(MyPlayer.Info.ObjectId));
+                    {
+                        int objectId = MyPlayer.Info.ObjectId;
+                        currentRoom.Push(() =>
+                        {
+                            currentRoom.LeaveRoom(objectId);
+                            ObjectManager.Instance.Remove(objectId);
+                        });
+                    }
                 }
                 else if (currentRoom != null)
                 {
-                    Console.WriteLine(
-                        $"[SESSION] Disconnect during transfer. Room leave is owned by transfer flow. SessionId={SessionId}, PlayerId={MyPlayer.Id}, RoomId={currentRoom.RoomId}");
+                    Console.WriteLine($"[SESSION] Disconnect during transfer. Room leave is owned by transfer flow. SessionId={SessionId}, PlayerId={MyPlayer.Id}, RoomId={currentRoom.RoomId}");
                 }
             }
 
@@ -162,14 +284,18 @@ namespace Server
             Console.WriteLine($"OnDisconnected : {endPoint}");
         }
 
-        public override void OnSend(int numOfBytes) {}
+        public override void OnSend(int numOfBytes)
+        {
+            //Console.WriteLine($"Transferred bytes: {numOfBytes}");
+        }
+        #endregion Network
 
-#endregion Network
 
         public void HandleCreateRoom(C_CreateRoom c_CreateRoom)
         {
-            MatchManager.Instance.RequestMatch(this, c_CreateRoom.PartySize);
+            MatchManager.Instance.RequestMatch(this, c_CreateRoom.PartySize, c_CreateRoom.RaidContentId, c_CreateRoom.SquadMode, c_CreateRoom.ForestStart);
         }
+
 
         public void HandleEnterParty(C_EnterParty c_EnterParty)
         {
@@ -177,7 +303,9 @@ namespace Server
             GameRoom room = RoomManager.Instance.Find(RoomType.Bakal);
 
             if (room == null || room.UsesRaidCore)
+            {
                 return;
+            }
 
             Player p = ObjectManager.Instance.Find(c_EnterParty.Playerinfo.ObjectId);
             c_EnterParty.Playerinfo.IsMaster = false;
@@ -191,7 +319,9 @@ namespace Server
             GameRoom room = RoomManager.Instance.Find(RoomType.Bakal);
 
             if (room == null || room.UsesRaidCore)
+            {
                 return;
+            }
 
             Player p = ObjectManager.Instance.Find(c_Create_Room.Playerinfo.ObjectId);
             c_Create_Room.Playerinfo.IsMaster = false;
@@ -200,6 +330,9 @@ namespace Server
             preRoom.LeaveRoom(p.Id);
 
             room.EnterParty(p);
+
         }
+
     }
 }
+

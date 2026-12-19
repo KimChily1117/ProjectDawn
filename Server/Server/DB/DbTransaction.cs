@@ -1,4 +1,3 @@
-// DB 작업을 별도 잡으로 처리한다.
 using Google.Protobuf.Protocol;
 using Server.Data;
 using Server.Game;
@@ -19,44 +18,50 @@ namespace Server.DB
             int? slot = player.Inven.GetEmptySlot();
 
             if (slot == null)
+            {
                 return;
+            }
 
-            ItemDb itemDb = new ItemDb() { TemplateId = rewardData.itemId, Count = rewardData.count, Slot = slot.Value,
-                                           OwnerDbId = player.PlayerDbId };
+            ItemDb itemDb = new ItemDb()
+            {
+                TemplateId = rewardData.itemId,
+                Count = rewardData.count,
+                Slot = slot.Value,
+                OwnerDbId = player.PlayerDbId
+            };
 
             // You
-            Instance.Push(
-                () =>
+            Instance.Push(() =>
+            {
+                using (AppDbContext db = new AppDbContext())
                 {
-                    using (AppDbContext db = new AppDbContext())
+                    db.Items.Add(itemDb);
+                    bool success = db.SaveChangesEx();
+
+                    if (success)
                     {
-                        db.Items.Add(itemDb);
-                        bool success = db.SaveChangesEx();
-
-                        if (success)
+                        // Me
+                        room.Push(() =>
                         {
-                            room.Push(
-                                () =>
-                                {
-                                    Item newItem = Item.MakeItem(itemDb);
-                                    player.Inven.Add(newItem);
+                            Item newItem = Item.MakeItem(itemDb);
+                            player.Inven.Add(newItem);
 
-                                    Console.WriteLine(
-                                        $"[REWARD] Player={player.Info?.Name ?? "Unknown"}, PlayerDbId={player.PlayerDbId}, ItemId={rewardData.itemId}, Count={rewardData.count}, ItemDbId={itemDb.ItemDbId}");
+                            Console.WriteLine($"[REWARD] Player={player.Info?.Name ?? "Unknown"}, PlayerDbId={player.PlayerDbId}, ItemId={rewardData.itemId}, Count={rewardData.count}, ItemDbId={itemDb.ItemDbId}");
 
-                                    // Client Noti
-                                    {
-                                        S_AddItem itemPacket = new S_AddItem();
-                                        ItemInfo itemInfo = new ItemInfo();
-                                        itemInfo.MergeFrom(newItem.Info);
-                                        itemPacket.Items.Add(itemInfo);
+                            // Client Noti
+                            {
+                                S_AddItem itemPacket = new S_AddItem();
+                                ItemInfo itemInfo = new ItemInfo();
+                                itemInfo.MergeFrom(newItem.Info);
+                                itemPacket.Items.Add(itemInfo);
 
-                                        player.Session.Send(itemPacket);
-                                    }
-                                });
-                        }
+                                player.Session.Send(itemPacket);
+                            }
+                        });
                     }
-                });
+                }
+            });
+
         }
     }
 }

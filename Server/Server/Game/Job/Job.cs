@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -10,6 +10,9 @@ namespace Server.Game
     {
         public void Execute();
     }
+
+
+
 
     public class Job : IJob
     {
@@ -25,6 +28,7 @@ namespace Server.Game
             _action.Invoke();
         }
     }
+
 
     public class Job<T1> : IJob
     {
@@ -43,6 +47,7 @@ namespace Server.Game
         }
     }
 
+
     public class Job<T1, T2> : IJob
     {
         public Action<T1, T2> _action;
@@ -56,11 +61,14 @@ namespace Server.Game
             _t2 = t2;
         }
 
+
+
         public void Execute()
         {
             _action.Invoke(_t1, _t2);
         }
     }
+
 
     public class Job<T1, T2, T3> : IJob
     {
@@ -75,7 +83,10 @@ namespace Server.Game
             _t1 = t1;
             _t2 = t2;
             _t3 = t3;
+
         }
+
+
 
         public void Execute()
         {

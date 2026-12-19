@@ -1,5 +1,4 @@
-// TCP 접속 수락.
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -20,6 +19,8 @@ namespace ServerCore
             // 문지기 교육
             _listenSocket.Bind(endPoint);
 
+            // 영업 시작
+            // backlog : 최대 대기수
             _listenSocket.Listen(backlog);
 
             for (int i = 0; i < register; i++)
@@ -37,7 +38,9 @@ namespace ServerCore
             bool pending = _listenSocket.AcceptAsync(args);
 
             if (pending == false)
+            {
                 OnAcceptCompleted(null, args);
+            }
         }
 
         void OnAcceptCompleted(object sender, SocketAsyncEventArgs args)
@@ -49,7 +52,9 @@ namespace ServerCore
                 session.OnConnected(args.AcceptSocket.RemoteEndPoint);
             }
             else
+            {
                 Console.WriteLine(args.SocketError.ToString());
+            }
 
             RegisterAccept(args);
         }

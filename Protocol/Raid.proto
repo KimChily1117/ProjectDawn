@@ -3,7 +3,7 @@ package Protocol;
 option csharp_namespace = "Google.Protobuf.Protocol";
 
 // Version 1 is a bounded network integration slice, not the full skill catalog.
-message C_RaidHello { int32 version = 1; bool clock_sync = 2; }
+message C_RaidHello { int32 version = 1; bool clock_sync = 2; bool delta127 = 3; bool block_delta = 4; }
 message S_RaidHello { int32 version = 1; string reason = 2; }
 message RaidInputKey { int64 encounter = 1; int32 player = 2; int64 epoch = 3; int64 sequence = 4; }
 message C_RaidInput {
@@ -11,7 +11,8 @@ message C_RaidInput {
   int64 client_time_us = 2;
   int64 clock_version = 3;
   int32 kind = 4;
-  int32 value = 5;
+  // Controls: non-negative 63-bit skill mask. Legacy Move/Attack still validate their narrow domain.
+  int64 value = 5;
   int32 move_x = 6; int32 move_y = 7; int32 buttons = 8;
 }
 message C_RaidProposal {
@@ -33,6 +34,8 @@ message S_RaidStart {
   string ruleset = 13;
   bytes content = 14; repeated int32 player_slots = 15; bool clock_sync = 16;
   int64 event_sequence = 17; int64 server_time_us = 18; bool resumed = 19;
+  int32 raid_content_id = 20;
+  RaidAlliance alliance = 21; int32 party_index = 22; bool server_controls = 23;
 }
 message S_RaidInput {
   C_RaidInput input = 1; int32 result = 2; int32 original_result = 3;
@@ -46,7 +49,7 @@ message RaidEvent {
 message S_RaidFrame {
   int64 encounter = 1; int64 finalized_tick = 2; int64 server_time_us = 3;
   repeated RaidFighter fighters = 4; repeated RaidEvent events = 5;
-  bytes content = 6; bytes preview = 7;
+  bytes content = 6; bytes preview = 7; RaidAlliance alliance = 8;
 }
 message S_RaidEnded { int64 encounter = 1; string reason = 2; }
 
@@ -55,8 +58,12 @@ message C_RaidClockResponse { int64 encounter = 1; int64 epoch = 2; string token
 message S_RaidClockState { int64 encounter = 1; int64 version = 2; int64 offset_us = 3; bool trusted = 4; int64 expires_us = 5; int64 max_backdate_us = 6; int64 uncertainty_us = 7; int64 round_trip_us = 8; }
 
 message S_RaidResume { string status = 1; int32 remaining_seconds = 2; }
-message RaidReward { int32 slot = 1; int32 player_db_id = 2; string name = 3; bool eligible = 4; int32 amount = 5; string reason = 6; int32 equipment_template = 7; string equipment_name = 8; string equipment_icon = 9; }
-message S_RaidRewards { int64 encounter = 1; string status = 2; repeated RaidReward entries = 3; int64 total_tokens = 4; }
+message RaidReward { int32 slot = 1; int32 player_db_id = 2; string name = 3; bool eligible = 4; int32 amount = 5; string reason = 6; int32 equipment_template = 7; string equipment_name = 8; string equipment_icon = 9;
+  // 2026-12-12 clear reward gold: gold = the requested amount, gold_paid = what the SQL commit added (capped at the bag gold limit; -1 while Pending)
+  int64 gold = 10; int64 gold_paid = 11; }
+message RaidContribution { int32 slot = 1; repeated int64 boss_damage = 2; int64 healing = 3; int32 guards = 4; int64 damage_taken = 5; }
+message RaidResultSummary { int32 content_id = 1; int64 elapsed_ms = 2; repeated RaidContribution members = 3; }
+message S_RaidRewards { int64 encounter = 1; string status = 2; repeated RaidReward entries = 3; int64 total_tokens = 4; RaidResultSummary summary = 5; }
 
 // Authenticated connection supplies voter identity; client cannot specify a slot or grant rewards.
 message C_RaidCinematicSkip { int64 encounter = 1; }
@@ -72,3 +79,10 @@ enum ChatScope { CHAT_NONE = 0; CHAT_TOWN = 1; CHAT_DUNGEON = 2; }
 message C_Chat { string text = 1; int64 context = 2; }
 message S_ChatContext { ChatScope scope = 1; int32 room_id = 2; int64 context = 3; }
 message S_Chat { ChatScope scope = 1; int32 room_id = 2; int64 sequence = 3; int32 sender_id = 4; string sender_name = 5; string text = 6; string error = 7; }
+
+// Read-only server projection. No client command can update alliance progress.
+// 2026-12-06 12p Nabel Interfere (dream interference) entry UI: board_cell = the party's battlefield-board cell + 1 (1..49; 0 = camp / none), board_battle = a fight is
+//  running there (slot.xui party_mark -> PartyMark.xui party_icon / party_battle). Old peers read 0 / false.
+message RaidAllianceParty { int32 index = 1; int32 size = 2; int32 room_id = 3; int64 encounter = 4; int32 boss_hp_permille = 5; int32 phase = 6; string status = 7; int32 board_cell = 8; bool board_battle = 9; }
+// 2026-12-06 Bakal HP share: per shared monster (0 Skasa, 1 Hismar, 2 Spirazzi, 3 Bakal) HP left in 1/1000 and the party in its dungeon (-1 none).
+message RaidAlliance { int64 id = 1; int64 revision = 2; int32 content_id = 3; int32 total_players = 4; bool complete = 5; repeated RaidAllianceParty parties = 6; repeated int32 shared_hp_permille = 7; repeated int32 shared_holder = 8; }

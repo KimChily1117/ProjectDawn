@@ -68,6 +68,31 @@ enum MsgId {
   S_CHAT_CONTEXT = 60;
   C_RAID_CINEMATIC_SKIP = 61;
   S_RAID_CINEMATIC = 62;
+  C_CLAIM_WEAPON = 63;
+  S_CLAIM_WEAPON = 64;
+  C_FARM_SHOP = 66;
+  S_FARM_SHOP = 67;
+  C_CHARACTER_SELECT = 65; // 2026-11-20 Esc menu: leave the town for the character list on the same connection (answer: S_Login)
+  C_LIVE_CHARACTER_LOOKUP = 68; // 2026-12-01 live-server DNF character lookup (Neople Open API, server-side only)
+  S_LIVE_CHARACTER_LOOKUP = 69;
+  C_STORAGE = 70; // 2026-12-06 Seria room vaults (내금고 I/II + 계정금고), server-authoritative
+  S_STORAGE = 71;
+  C_MAIL = 72; // 2026-12-06 mailbox (우편함): player mail with gold + up to 10 items
+  S_MAIL = 73;
+  S_MAIL_NOTICE = 74;
+  C_NPC_SHOP = 80; // 2026-12-06 Seria's NPC shop (original (r)equipmentshop7.shp): buy with gold / material, sell for gold
+  S_NPC_SHOP = 81;
+  C_TRADE = 82; // 2026-12-06 1:1 trade (original CNRDItemTradeWindow flow)
+  S_TRADE = 83;
+  C_AUCTION = 85;
+  S_AUCTION = 86;
+  S_GOLD = 84; // carried gold (inventory window coin text)
+  C_RAID_INTERFERE = 90; // 2026-12-06 Nabel 꿈의 간섭: the leader asks to enter / answers the confirm window (80..84 = gold / trade)
+  S_RAID_INTERFERE = 91; // the confirm window (ArtificialGod_Interfere_Confirm, remaining battle time) or the result
+  C_CANCEL_MATCH = 96;
+  S_LOADING_PROGRESS = 95; // 2026-12-06 a party member's raid loading percent (relayed from C_SceneReady.loadingPercent; loading cards)
+  C_ACCOUNT_SETTINGS = 97; // 2026-12-17 personal settings per account (keys, commands, seals, cooldown alerts, volume, options)
+  S_ACCOUNT_SETTINGS = 98;
 
 }
 
@@ -157,14 +182,15 @@ message C_Login
 
 message S_Login
 {
-	int32 loginOK = 1;
+	int32 loginOK = 1;	
 	repeated LobbyPlayerInfo players = 2;
 	string udpToken = 3;
 }
 
 message C_CreatePlayer
-{
+{	
 	string name = 1;
+	int32 job = 2; // Immutable character job: 0 Berserker, 1 Muse, 2 Female Dark Templar, 3 Female Elementalist, 4 Female Nen Master.
 }
 
 
@@ -180,6 +206,7 @@ message LobbyPlayerInfo
 	string name = 2;
 	StatInfo statInfo = 3;
 	string appearance = 4;
+	int32 job = 5;
 }
 
 
@@ -187,12 +214,12 @@ message S_EnterGame {
   ObjectInfo player = 1;
 }
 
-message C_EnterGame
+message C_EnterGame 
 {
 	string name = 1;
 }
 
-message S_LeaveGame
+message S_LeaveGame 
 {
 }
 
@@ -244,6 +271,15 @@ message C_SceneReady {
   int32 transferId = 2;
   RoomType targetRoomType = 3;
   SceneType sceneType = 4;
+  int32 loadingPercent = 5; // 2026-12-06: 1..99 = a loading progress report only (relayed to the party, no room entry); 0 / 100 = ready
+}
+
+// 2026-12-06 user: "로딩창에서 다른파티원들 로딩 퍼센테이지도 확인가능해야함" -- one member's loading percent, sent to the members of the same
+//  pending raid room (the own party; a 12-player alliance shows only its own party's cards)
+message S_LoadingProgress {
+  int32 playerId = 1;
+  string name = 2;
+  int32 percent = 3;
 }
 
 
@@ -285,12 +321,22 @@ message C_CreateRoom {
   ObjectInfo playerinfo = 1;
   // 0 keeps the legacy four-player queue; explicit requests support 1..4.
   int32 party_size = 2;
+  int32 raid_content_id = 3;
+  // 2026-12-01 Squad mode: a solo request the server fills to four with computer-controlled party members (no rewards).
+  bool squad_mode = 4;
+  // 깨어난 숲 (극), a saved phase: 0 old client (from the start), 1 ask me, 2 continue, 3 from the start.
+  int32 forest_start = 5;
 }
 
+// PROJECT RULE: ResponseCode 2 confirms removal from the waiting queue, 3 means the party is committed,
+// 4 asks whether to continue at forest_phase (nothing was queued).
 message S_CreateRoom {
   ObjectInfo playerinfo = 1;
   int32 ResponseCode = 2;
   int32 party_size = 3;
+  int32 raid_content_id = 4;
+  int64 alliance_id = 5; int32 alliance_size = 6; int32 party_index = 7;
+  int32 forest_phase = 8;
 }
 
 message C_EnterParty {
@@ -301,6 +347,8 @@ message S_EnterParty {
   ObjectInfo playerinfo = 1;
   int32 ResponseCode = 2;
   repeated LobbyPlayerInfo PartyMembers = 3;
+  int32 raid_content_id = 4;
+  int64 alliance_id = 5; int32 alliance_size = 6; int32 party_index = 7;
 }
 message C_Jump {
   PositionInfo posInfo = 1;
@@ -347,11 +395,12 @@ message ObjectInfo {
   string name = 2;
   PositionInfo posInfo = 3;
   SkillInfo skillInfo = 4;
-  float damage = 5;
+  float damage = 5;  
   bool isReady = 6;
   bool isMaster = 7;
   StatInfo statInfo = 8;
   string appearance = 9;
+  int32 job = 10;
 }
 
 message PositionInfo {
@@ -369,7 +418,7 @@ message ItemInfo {
   int32 itemDbId = 1;
   int32 templateId = 2;
   int32 count = 3;
-  int32 slot = 4;
+  int32 slot = 4;  
   bool equipped = 5;
   int32 physical_attack = 6;
   int32 physical_defence = 7;
@@ -377,6 +426,7 @@ message ItemInfo {
   float attack_speed_percent = 9;
   string display_name = 10;
   string icon_path = 11;
+  int32 reinforcement = 12;
 }
 
 message StatInfo {
@@ -390,7 +440,7 @@ message StatInfo {
 
 
 
-message C_TownGate { bool publicArea = 1; }
+message C_TownGate { bool publicArea = 1; int32 raidContentId = 2; }
 message C_RaidLeave { int64 encounter = 1; }
 
 message C_Appearance { string look = 1; bool initializeOnly = 2; }
@@ -401,3 +451,131 @@ message ChannelSummary { int32 roomId = 1; int32 playerCount = 2; }
 message S_ChannelList { int32 currentRoomId = 1; repeated ChannelSummary rooms = 2; }
 
 message S_EquipmentStats { float physical_attack = 1; float physical_defence = 2; float move_speed_scale = 3; float attack_speed_scale = 4; }
+
+message C_FarmShop { int32 action = 1; int32 product = 2; }
+message S_FarmShop { string result = 1; int64 tokens = 2; int64 purchased_mask = 3; int32 reinforce_step = 4; } // 2026-11-30 int64: more than 31 once-only products (wire-compatible)
+
+message C_ClaimWeapon { int32 template_id = 1; }
+message S_ClaimWeapon { int32 template_id = 1; string result = 2; int32 item_db_id = 3; }
+message C_CharacterSelect {}
+
+// 2026-12-01 live-server character lookup (user 2026-11-30): the server alone calls the Neople Open API (the key never ships in
+//  the client); the client sends only the typed server + nickname. action 0 = server list, 1 = search by exact nickname
+//  (one hit also carries its avatars), 2 = one character's details + worn avatars (character_id from a search result).
+message C_LiveCharacterLookup { int32 request_id = 1; int32 action = 2; string server_id = 3; string character_name = 4; string character_id = 5; }
+message LiveServer { string server_id = 1; string server_name = 2; }
+// part = the project's wardrobe part key (cap/hair/face/neck/coat/pants/belt/shoes/skin/weapon), "" when the slot has none (aura ...).
+message LiveAvatarSlot { string slot_id = 1; string slot_name = 2; string item_id = 3; string item_name = 4; string rarity = 5; string clone_item_id = 6; string clone_item_name = 7; string part = 8; }
+// job = CharacterJob (0 Berserker, 1 Muse, 2 F Dark Templar, 3 F Elementalist, 4 F Nen Master), -1 = not playable here
+message LiveCharacter { string server_id = 1; string server_name = 2; string character_id = 3; string character_name = 4; int32 level = 5; string job_name = 6; string job_grow_name = 7; int32 job = 8; string adventure_name = 9; string guild_name = 10; int32 fame = 11; bool details_loaded = 12; repeated LiveAvatarSlot avatars = 13; }
+// result: Ok, NotFound, Busy (asked too often), RateLimited, Timeout, Unavailable, NoKey, BadRequest, Failed
+message S_LiveCharacterLookup { int32 request_id = 1; int32 action = 2; string result = 3; repeated LiveServer servers = 4; repeated LiveCharacter characters = 5; }
+
+// 2026-12-06 vaults + mailbox (Docs/architecture/vault-mailbox-20261206.md). Every rule is checked on the server; the client only asks.
+// kind: 1 = 내금고 Ⅰ (character), 2 = 내금고 Ⅱ (character), 3 = 계정금고 (account, shared by the account's characters)
+message StorageSlot { int32 slot = 1; int32 template_id = 2; int32 count = 3; string display_name = 4; string icon_path = 5; int32 reinforcement = 6; }
+// grade: character vault 0..16 (slots 8 + 16 x grade), account vault 0 = not created, 1.. = etc/accountcargo.etc row.
+// gold_limit -1 = no limit. next_* = the next upgrade (0 slots = none; next_gold -1 = not purchasable with gold).
+message StorageTab { int32 kind = 1; bool opened = 2; int32 grade = 3; int32 slots = 4; int64 gold = 5; int64 gold_limit = 6; repeated StorageSlot items = 7; int32 next_slots = 8; int64 next_gold = 9; int32 required_level = 10; }
+// action: 0 open / refresh, 1 deposit item (item_db_id, count), 2 withdraw item (slot, count), 3 deposit gold, 4 withdraw gold,
+//  5 move between vaults (slot of kind -> to_kind), 6 create / upgrade the account vault
+message C_Storage { int32 request_id = 1; int32 action = 2; int32 kind = 3; int32 item_db_id = 4; int32 slot = 5; int32 count = 6; int64 gold = 7; int32 to_kind = 8; }
+// result: Ok, Invalid, TownOnly, NotOpened, Locked (account vault below its required level / not created), ItemMissing, Equipped,
+//  NotStorable, StorageFull, InventoryFull, Funds, GoldLimit, MaxGrade, Unavailable (schema missing), Busy, SaveFailed
+message S_Storage { int32 request_id = 1; int32 action = 2; string result = 3; int64 inventory_gold = 4; int64 inventory_gold_limit = 5; repeated StorageTab tabs = 6; }
+
+message MailAttachment { int32 position = 1; int32 template_id = 2; int32 count = 3; string display_name = 4; string icon_path = 5; int32 reinforcement = 6; }
+message MailInfo { int64 mail_id = 1; string sender_name = 2; int64 gold = 3; int64 sent_unix_ms = 4; int64 expires_unix_ms = 5; bool read = 6; bool claimed = 7; repeated MailAttachment items = 8; }
+message MailSendItem { int32 item_db_id = 1; int32 count = 2; }
+// action: 0 list, 1 read (mail_ids[0]), 2 claim (mail_ids), 3 delete (mail_ids), 4 send (recipient, gold, items; nonce = one per
+//  compose so a double click / resend after reconnect sends once), 5 check the recipient name (recipient; read only)
+message C_Mail { int32 request_id = 1; int32 action = 2; repeated int64 mail_ids = 3; string recipient = 4; int64 gold = 5; repeated MailSendItem items = 6; int64 nonce = 7; }
+// result: Ok, Invalid, TownOnly, NoRecipient, Self, TooManyItems, ItemMissing, Equipped, NotStorable, Funds, GoldLimit, InventoryFull,
+//  AlreadyClaimed, AlreadySent, HasAttachments, Missing, Unavailable, Busy, SaveFailed
+message S_Mail { int32 request_id = 1; int32 action = 2; string result = 3; repeated MailInfo mails = 4; int64 inventory_gold = 5; int32 unread = 6; int64 keep_days = 7; }
+message S_MailNotice { int32 unread = 1; }
+
+// 2026-12-06 gold + Seria's NPC shop + 1:1 trade (Docs/architecture/gold-trade-20261206.md). Prices, lists and rules come from the
+// goods: tab / slot = the .shp tab index and slot number; gold 0 + material = a material exchange (material_count x material_id).
+message ShopGoods { int32 tab = 1; int32 slot = 2; int32 template_id = 3; int64 gold = 4; int32 material_id = 5; int32 material_count = 6; string display_name = 7; string icon_path = 8; int32 stack_limit = 9; string material_name = 10; string material_icon = 11; }
+// sell price of one unit of an inventory row (0 = cannot be sold for gold); reason = NotSellable / Equipped / ... when it cannot be sold
+message ShopSellPrice { int32 item_db_id = 1; int64 unit = 2; string reason = 3; }
+message ShopSellLine { int32 item_db_id = 1; int32 count = 2; }
+// action: 0 open (goods + sell prices of the inventory), 1 buy (tab, slot, count), 2 sell (lines: one row = 판매, many = 일괄 판매), 3 open Starter Pack (one line, exact inventory item id and count 1).
+//  nonce: one per buy / sell click; the same nonce again (double click, resend after a reconnect) is answered "Duplicate" and changes nothing.
+message C_NpcShop { int32 request_id = 1; int32 action = 2; int32 tab = 3; int32 slot = 4; int32 count = 5; repeated ShopSellLine lines = 6; int64 nonce = 7; }
+// result: Ok, Invalid, TownOnly, Funds, Material, GoldLimit, StackLimit, InventoryFull, ItemMissing, Equipped, NotSellable, Duplicate,
+//  Unavailable (schema missing), SaveFailed
+message S_NpcShop { int32 request_id = 1; int32 action = 2; string result = 3; int64 inventory_gold = 4; int64 inventory_gold_limit = 5; repeated ShopGoods goods = 6; repeated ShopSellPrice sell = 7; int64 gold_delta = 8; string npc_name = 9; string message = 10; repeated string tabs = 11; }
+message S_Gold { int64 gold = 1; int64 limit = 2; }
+
+// 1:1 trade. action: 1 request (target_player_db_id), 2 accept (trade_id), 3 decline (trade_id), 4 cancel / close, 5 put an item
+//  (item_db_id, count; cell = 0..8 or -1 = first free), 6 take an item back (cell), 7 set gold, 8 register (등록 완료), 9 trade (거래).
+//  The request names the partner by target_player_db_id, or by target_object_id (the town object id the client sees in S_Spawn).
+message C_Trade { int32 request_id = 1; int32 action = 2; int32 target_player_db_id = 3; int64 trade_id = 4; int32 item_db_id = 5; int32 count = 6; int32 cell = 7; int64 gold = 8; int32 target_object_id = 9; }
+message TradeItem { int32 cell = 1; int32 item_db_id = 2; int32 template_id = 3; int32 count = 4; string display_name = 5; string icon_path = 6; int32 reinforcement = 7; }
+// state (original window): 0 editing, 5 registered (등록 완료), 1 trade pressed (거래). The partner's items / gold are sent only once the
+//  partner registered (the original curtain over the partner column).
+message TradeSide { int32 player_db_id = 1; string name = 2; int32 job = 3; int32 level = 4; int64 gold = 5; repeated TradeItem items = 6; int32 state = 7; }
+// phase: 0 closed, 1 request sent (waiting), 2 request received, 3 open, 4 done (swap committed), 5 cancelled / declined.
+// result (answer to a request; pushes carry request_id 0 and result "Push"): Ok, Invalid, TownOnly, Busy (either side already trading),
+//  Far (not in the same town room), NoTrade, Locked (already registered), ItemMissing, Equipped, NotTradeable, Funds, Full (9 cells),
+//  GoldLimit, InventoryFull, Unavailable, SaveFailed. reason (phase 5): Declined, Cancelled, Disconnected, Left, Failed:<result>.
+message S_Trade { int32 request_id = 1; int32 action = 2; string result = 3; int64 trade_id = 4; int32 phase = 5; TradeSide me = 6; TradeSide partner = 7; int64 fee = 8; int64 received_gold = 9; int64 inventory_gold = 10; string reason = 11; int64 sent_gold = 12; }
+// 2026-12-06 Nabel 꿈의 간섭 (Docs/architecture/alliance-12p-20261206.md section 3). action 1 = request target_party's dungeon, 2 = accept, 3 = decline / return home.
+message C_RaidInterfere { int32 action = 1; int32 target_party = 2; }
+// status: "Confirm" (show the window, remaining_seconds = the target's remaining battle time), "Moving", "Returned", or a refusal
+//  (NotActive, TargetNotFighting, TargetAway, Busy, Full, Expired).
+message S_RaidInterfere { string status = 1; int32 target_party = 2; int32 remaining_seconds = 3; }
+
+// 0 public listings, 1 my pending listings, 2 register, 3 buy, 4 withdraw/collect
+message C_Auction {
+  int32 request_id = 1;
+  int32 action = 2;
+  string query = 3;
+  int32 page = 4;
+  int32 item_db_id = 5;
+  int32 quantity = 6;
+  int64 unit_price = 7;
+  int64 listing_id = 8;
+  string nonce = 9;
+}
+message AuctionRow {
+  int64 listing_id = 1;
+  int32 template_id = 2;
+  string item_name = 3;
+  int32 quantity = 4;
+  int64 unit_price = 5;
+  int64 expires_ms = 6;
+  string status = 7;
+  bool mine = 8;
+  int32 reinforcement = 9;
+  int64 fee = 10;
+}
+message S_Auction {
+  int32 request_id = 1;
+  int32 action = 2;
+  string result = 3;
+  repeated AuctionRow rows = 4;
+  bool more = 5;
+  int64 listing_id = 6;
+}
+
+// Cancellation identifies the caller from the authenticated connection.
+message C_CancelMatch {}
+
+message AccountSetting {
+  string key = 1;
+  string value = 2;
+}
+// Save: the whole set. The server sends the stored set by itself right before S_Login.
+message C_AccountSettings {
+  int32 request_id = 1;
+  repeated AccountSetting entries = 2;
+}
+message S_AccountSettings {
+  int32 request_id = 1;
+  string result = 2; // Loaded / Saved / Invalid / Unavailable
+  int32 revision = 3; // 0 = nothing saved yet
+  repeated AccountSetting entries = 4;
+}

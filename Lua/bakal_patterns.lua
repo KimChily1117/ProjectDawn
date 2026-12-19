@@ -1,4 +1,3 @@
--- 보스 패턴 스크립트.
 -- Host-only callbacks. Inputs are plain numbers from a server checkpoint.
 -- C# independently checks the same published selection contract and all damage.
 function on_pattern_requested(ctx)
@@ -8,8 +7,9 @@ function on_pattern_requested(ctx)
     elseif ctx.ordinal % 4 == 2 then
         pattern = 8 -- locked-direction charge, with server-owned warning and recovery
     else
-        local pool = {0, 2, 3, 5}
-        if ctx.phase == 2 then pool = {0, 1, 2, 4, 5} end
+        -- Cooperation-only Brand/Arena removed for solo-friendly demonstrations.
+        local pool = {0, 5}
+        if ctx.phase == 2 then pool = {0, 1, 4, 5} end
         local index = ctx.roll % #pool + 1
         pattern = pool[index]
         if pattern == ctx.previous then pattern = pool[index % #pool + 1] end
@@ -19,6 +19,8 @@ function on_pattern_requested(ctx)
     -- Damage, range, movement speed and legal target order remain C# server rules.
     local count = ctx.player_count
     local target = ctx.ordinal % count
+    -- Keep one target per volley, but rotate between volleys instead of always selecting 3P.
+    if pattern == 8 then target = (((ctx.ordinal - ctx.ordinal % 4) / 4) + ctx.ordinal % 4) % count end
     local prepare_ticks = 36
     emit_action(0, 0, target)
     if pattern == 6 then
@@ -27,7 +29,7 @@ function on_pattern_requested(ctx)
         end
     elseif pattern == 8 then
         for charge = 0, 2 do
-            emit_action(4, prepare_ticks + charge * 162, (target + charge) % count)
+            emit_action(4, prepare_ticks + charge * 162, target)
         end
     else
         emit_action(1, prepare_ticks, target)

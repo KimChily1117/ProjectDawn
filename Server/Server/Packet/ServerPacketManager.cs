@@ -6,33 +6,59 @@ using System.Collections.Generic;
 
 class PacketManager
 {
-#region Singleton
+    #region Singleton
     static PacketManager _instance = new PacketManager();
+
     public static PacketManager Instance
     {
-        get {
+        get
+        {
             return _instance;
         }
     }
-#endregion
+    #endregion
 
     PacketManager()
     {
         Register();
     }
 
-    Dictionary<ushort, Action<PacketSession, ArraySegment<byte>, ushort>> _onRecv =
-        new Dictionary<ushort, Action<PacketSession, ArraySegment<byte>, ushort>>();
-    Dictionary<ushort, Action<PacketSession, IMessage>> _handler =
-        new Dictionary<ushort, Action<PacketSession, IMessage>>();
+    Dictionary<ushort, Action<PacketSession, ArraySegment<byte>, ushort>> _onRecv = new Dictionary<ushort, Action<PacketSession, ArraySegment<byte>, ushort>>();
+    Dictionary<ushort, Action<PacketSession, IMessage>> _handler = new Dictionary<ushort, Action<PacketSession, IMessage>>();
 
-    public Action<PacketSession, IMessage, ushort> CustomHandler { get; set; }
+    public Action<PacketSession, IMessage, ushort> CustomHandler
+    {
+        get; set;
+    }
 
     public void Register()
     {
+        _onRecv.Add((ushort)MsgId.CLiveCharacterLookup, MakePacket<C_LiveCharacterLookup>); // 2026-12-01 Neople live lookup
+        _handler.Add(
+            (ushort)MsgId.CLiveCharacterLookup,
+            (s, p) => ((Server.ClientSession)s).HandleLiveCharacterLookup((C_LiveCharacterLookup)p));
+        _onRecv.Add((ushort)MsgId.CCharacterSelect, MakePacket<C_CharacterSelect>); // 2026-11-20 Esc menu
+        _handler.Add((ushort)MsgId.CCharacterSelect, (s, p) => ((Server.ClientSession)s).HandleCharacterSelect((C_CharacterSelect)p));
+        _onRecv.Add((ushort)MsgId.CFarmShop, MakePacket<C_FarmShop>);
+        _handler.Add((ushort)MsgId.CFarmShop, (s, p) => ((Server.ClientSession)s).HandleFarmShop((C_FarmShop)p));
+        _onRecv.Add((ushort)MsgId.CStorage, MakePacket<C_Storage>); // 2026-12-06 vaults
+        _handler.Add((ushort)MsgId.CStorage, (s, p) => ((Server.ClientSession)s).HandleStorage((C_Storage)p));
+        _onRecv.Add((ushort)MsgId.CAccountSettings, MakePacket<C_AccountSettings>); // 2026-12-17 personal settings
+        _handler.Add((ushort)MsgId.CAccountSettings, (s, p) => ((Server.ClientSession)s).HandleAccountSettings((C_AccountSettings)p));
+        _onRecv.Add((ushort)MsgId.CMail, MakePacket<C_Mail>); // 2026-12-06 mailbox
+        _onRecv.Add((ushort)MsgId.CNpcShop, MakePacket<C_NpcShop>); // 2026-12-06 Seria's NPC shop (gold)
+        _handler.Add((ushort)MsgId.CNpcShop, (s, p) => ((Server.ClientSession)s).HandleNpcShop((C_NpcShop)p));
+        _onRecv.Add((ushort)MsgId.CAuction, MakePacket<C_Auction>);
+        _handler.Add((ushort)MsgId.CAuction, (s, p) => ((Server.ClientSession)s).HandleAuction((C_Auction)p));
+        _onRecv.Add((ushort)MsgId.CTrade, MakePacket<C_Trade>); // 2026-12-06 1:1 trade
+        _handler.Add((ushort)MsgId.CTrade, (s, p) => ((Server.ClientSession)s).HandleTrade((C_Trade)p));
+        _handler.Add((ushort)MsgId.CMail, (s, p) => ((Server.ClientSession)s).HandleMail((C_Mail)p));
+        _onRecv.Add((ushort)MsgId.CClaimWeapon, MakePacket<C_ClaimWeapon>);
+        _handler.Add((ushort)MsgId.CClaimWeapon, (s, p) => ((Server.ClientSession)s).HandleClaimWeapon((C_ClaimWeapon)p));
+        _onRecv.Add((ushort)MsgId.CRaidInterfere, MakePacket<C_RaidInterfere>); // 2026-12-06 Nabel 꿈의 간섭 (GameRoom_Interfere.cs)
+        _handler.Add((ushort)MsgId.CRaidInterfere, (s, p) => ((Server.ClientSession)s).HandleRaidInterfere((C_RaidInterfere)p));
         _onRecv.Add((ushort)MsgId.CRaidCinematicSkip, MakePacket<C_RaidCinematicSkip>);
-        _handler.Add((ushort)MsgId.CRaidCinematicSkip,
-                     (s, p) => ((Server.ClientSession)s).HandleCinematicSkip((C_RaidCinematicSkip)p));
+        _handler.Add((ushort)MsgId.CRaidCinematicSkip, (s, p) => ((Server.ClientSession)s).HandleCinematicSkip((C_RaidCinematicSkip)p));
         _onRecv.Add((ushort)MsgId.CChat, MakePacket<C_Chat>);
         _handler.Add((ushort)MsgId.CChat, (s, p) => ((Server.ClientSession)s).HandleChat((C_Chat)p));
         _onRecv.Add((ushort)MsgId.CChannelList, MakePacket<C_ChannelList>);
@@ -44,15 +70,13 @@ class PacketManager
         _onRecv.Add((ushort)MsgId.CRaidLeave, MakePacket<C_RaidLeave>);
         _handler.Add((ushort)MsgId.CRaidLeave, (s, p) => ((Server.ClientSession)s).HandleRaidLeave((C_RaidLeave)p));
         _onRecv.Add((ushort)MsgId.CRaidClockResponse, MakePacket<C_RaidClockResponse>);
-        _handler.Add((ushort)MsgId.CRaidClockResponse,
-                     (s, p) => ((Server.ClientSession)s).HandleRaidClockResponse((C_RaidClockResponse)p));
+        _handler.Add((ushort)MsgId.CRaidClockResponse, (s, p) => ((Server.ClientSession)s).HandleRaidClockResponse((C_RaidClockResponse)p));
         _onRecv.Add((ushort)MsgId.CRaidHello, MakePacket<C_RaidHello>);
         _handler.Add((ushort)MsgId.CRaidHello, (s, p) => ((Server.ClientSession)s).HandleRaidHello((C_RaidHello)p));
         _onRecv.Add((ushort)MsgId.CRaidInput, MakePacket<C_RaidInput>);
         _handler.Add((ushort)MsgId.CRaidInput, (s, p) => ((Server.ClientSession)s).HandleRaidInput((C_RaidInput)p));
         _onRecv.Add((ushort)MsgId.CRaidProposal, MakePacket<C_RaidProposal>);
-        _handler.Add((ushort)MsgId.CRaidProposal,
-                     (s, p) => ((Server.ClientSession)s).HandleRaidProposal((C_RaidProposal)p));
+        _handler.Add((ushort)MsgId.CRaidProposal, (s, p) => ((Server.ClientSession)s).HandleRaidProposal((C_RaidProposal)p));
         _onRecv.Add((ushort)MsgId.CMove, MakePacket<C_Move>);
         _handler.Add((ushort)MsgId.CMove, PacketHandler.C_MoveHandler);
         _onRecv.Add((ushort)MsgId.CSkill, MakePacket<C_Skill>);
@@ -71,6 +95,8 @@ class PacketManager
         _handler.Add((ushort)MsgId.CEnterGame, PacketHandler.C_EnterGameHandler);
         _onRecv.Add((ushort)MsgId.CCreateRoom, MakePacket<C_CreateRoom>);
         _handler.Add((ushort)MsgId.CCreateRoom, PacketHandler.C_CreateRoomHandler);
+        _onRecv.Add((ushort)MsgId.CCancelMatch, MakePacket<C_CancelMatch>);
+        _handler.Add((ushort)MsgId.CCancelMatch, PacketHandler.C_CancelMatchHandler);
         _onRecv.Add((ushort)MsgId.CEnterParty, MakePacket<C_EnterParty>);
         _handler.Add((ushort)MsgId.CEnterParty, PacketHandler.C_EnterPartyHandler);
         _onRecv.Add((ushort)MsgId.CEquipItem, MakePacket<C_EquipItem>);
@@ -97,24 +123,24 @@ class PacketManager
         Action<PacketSession, ArraySegment<byte>, ushort> action = null;
 
         if (_onRecv.TryGetValue(id, out action))
+        {
             action.Invoke(session, buffer, id);
+        }
     }
 
-    void MakePacket<T>(PacketSession session, ArraySegment<byte> buffer, ushort id)
-        where T : IMessage, new()
+    void MakePacket<T>(PacketSession session, ArraySegment<byte> buffer, ushort id) where T : IMessage, new()
     {
         if (session is Server.ClientSession client &&
-            (client.MyPlayer?.Room?.UsesRaidCore == true ||
-             (client.RaidProtocolVersion > 0 && client.IsTransferring)) &&
-            id != (ushort)MsgId.CRaidCinematicSkip && id != (ushort)MsgId.CChat && id != (ushort)MsgId.CRaidLeave &&
-            id != (ushort)MsgId.CRaidClockResponse && id != (ushort)MsgId.CRaidInput &&
-            id != (ushort)MsgId.CRaidProposal && id != (ushort)MsgId.CSceneReady)
+            (client.MyPlayer?.Room?.UsesRaidCore == true || (client.RaidProtocolVersion > 0 && client.IsTransferring)) &&
+            id != (ushort)MsgId.CAccountSettings && id != (ushort)MsgId.CRaidCinematicSkip && id != (ushort)MsgId.CRaidInterfere && id != (ushort)MsgId.CChat && id != (ushort)MsgId.CRaidLeave && id != (ushort)MsgId.CRaidClockResponse && id != (ushort)MsgId.CRaidInput && id != (ushort)MsgId.CRaidProposal && id != (ushort)MsgId.CSceneReady)
+        {
             return;
+        }
 
-        if (id >= (ushort)MsgId.CRaidHello && buffer.Count > 512)
+        // the settings set is the one large message; its own limit is AccountSettings.MaxBytes
+        if (id >= (ushort)MsgId.CRaidHello && id != (ushort)MsgId.CAccountSettings && buffer.Count > 512)
         {
             session.Disconnect();
-
             return;
         }
 
@@ -130,7 +156,9 @@ class PacketManager
             Action<PacketSession, IMessage> action = null;
 
             if (_handler.TryGetValue(id, out action))
+            {
                 action.Invoke(session, pkt);
+            }
         }
     }
 
@@ -139,7 +167,9 @@ class PacketManager
         Action<PacketSession, IMessage> action = null;
 
         if (_handler.TryGetValue(id, out action))
+        {
             return action;
+        }
 
         return null;
     }

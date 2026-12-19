@@ -1,27 +1,29 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace ServerCore
 {
-    public class PriorityQueue<T>
-        where T : IComparable<T>
+    public class PriorityQueue<T> where T : IComparable<T>
     {
         List<T> _heap = new List<T>();
 
         public int Count
         {
-            get {
+            get
+            {
                 return _heap.Count;
             }
         }
 
+        // O(logN)
         public void Push(T data)
         {
             // 힙의 맨 끝에 새로운 데이터를 삽입한다
             _heap.Add(data);
 
             int now = _heap.Count - 1;
+
             // 도장깨기를 시작
             while (now > 0)
             {
@@ -29,7 +31,9 @@ namespace ServerCore
                 int next = (now - 1) / 2;
 
                 if (_heap[now].CompareTo(_heap[next]) < 0)
-                    break;
+                {
+                    break; // 실패
+                }
 
                 // 두 값을 교체한다
                 T temp = _heap[now];
@@ -41,6 +45,7 @@ namespace ServerCore
             }
         }
 
+        // O(logN)
         public T Pop()
         {
             // 반환할 데이터를 따로 저장
@@ -61,16 +66,24 @@ namespace ServerCore
                 int right = 2 * now + 2;
 
                 int next = now;
+
                 // 왼쪽값이 현재값보다 크면, 왼쪽으로 이동
                 if (left <= lastIndex && _heap[next].CompareTo(_heap[left]) < 0)
+                {
                     next = left;
+                }
 
+                // 오른값이 현재값(왼쪽 이동 포함)보다 크면, 오른쪽으로 이동
                 if (right <= lastIndex && _heap[next].CompareTo(_heap[right]) < 0)
+                {
                     next = right;
+                }
 
                 // 왼쪽/오른쪽 모두 현재값보다 작으면 종료
                 if (next == now)
+                {
                     break;
+                }
 
                 // 두 값을 교체한다
                 T temp = _heap[now];
@@ -86,7 +99,9 @@ namespace ServerCore
         public T Peek()
         {
             if (_heap.Count == 0)
+            {
                 return default(T);
+            }
 
             return _heap[0];
         }
